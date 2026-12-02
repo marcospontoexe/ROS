@@ -1,1100 +1,1563 @@
-# ROS
-É um framework de código aberto utilizado para o desenvolvimento de software para robôs. Embora seja chamado de "sistema operacional", o ROS não é um sistema operacional no sentido tradicional, mas sim um conjunto de ferramentas, bibliotecas e convenções que visam simplificar o desenvolvimento de software para robótica. O ROS fornece funcionalidades como gerenciamento de dispositivos, controle de hardware, troca de mensagens entre processos e visualização de dados, facilitando a criação de sistemas complexos de robótica. Ele é amplamente utilizado na comunidade de pesquisa e desenvolvimento de robótica devido à sua flexibilidade e modularidade.
+# ROS 1 Noetic: anotações de estudo
 
-##  Launch files
-Um programa ROS é executado usando alguns arquivos especiais chamados launch files, que ficam dentro dos pacotes. A estrutura do comando roslaunch é a seguinte: `roslaunch <package_name> <launch_file>`.
-* package_name: Especifica o nome do pacote ROS contendo o launch files.
-* launch_file:  E o nome do launch file em si.(que está armazenado dentro do pacote).
+Estas são as minhas anotações sobre o ROS 1, distribuição Noetic, feitas durante os cursos [ROS Basics in 5 Days](https://app.theconstruct.ai/courses/55) e [ROS Navigation in 5 Days](https://app.theconstruct.ai/courses/57), da plataforma The Construct. O guia explica pacotes, launch files, tópicos, serviços, ações, ferramentas de depuração e navegação autônoma com a Navigation Stack, e cada assunto aponta para um pacote de exemplo deste repositório. Ele foi escrito para quem já usa o terminal do Linux e sabe o básico de Python, mas está começando no ROS.
 
-### Pacote
-O ROS utiliza pacotes para organizar seus programas. Você pode pensar em um pacote como todos os arquivos que um programa ROS específico contém; 
-* todos os seus arquivos cpp,
-* arquivos python,
-* arquivos de configuração,
-* arquivos de compilação,
-* arquivos de lançamento (launch files),
-* arquivos de parâmetros.
+> O ROS Noetic, última versão do ROS 1, chegou ao fim do suporte em 31 de maio de 2025 ([anúncio oficial](https://discourse.openrobotics.org/t/ros-noetic-end-of-life-may-31-2025/43160)). Os pacotes continuam disponíveis para instalação, mas não recebem mais correções. As minhas anotações de ROS 2 estão no repositório [ROS_2](https://github.com/marcospontoexe/ROS_2).
 
-Todos esses arquivos no pacote são organizados com a seguinte estrutura:
-* pasta launch: Contém arquivos de lançamento.
-* pasta src: Arquivos de origem (cpp, python).
-* CMakeLists.txt: Lista de regras do cmake para compilação.
-* package.xml: Informações do pacote e dependências.
+## Índice
 
-Para acessar qualquer pacote do ROS, o ROS oferece um comando chamado **roscd**. Ao digitar: `roscd <package_name>`, ele o levará ao diretório onde o pacote package_name está localizado.
+- [Organização do repositório](#organização-do-repositório)
+- [Instalação do ROS Noetic](#instalação-do-ros-noetic)
+  - [Como verificar a instalação](#como-verificar-a-instalação)
+  - [Criar um workspace catkin](#criar-um-workspace-catkin)
+  - [Rodar um pacote de exemplo](#rodar-um-pacote-de-exemplo)
+- [Conceitos básicos](#conceitos-básicos)
+  - [Pacotes](#pacotes)
+  - [Launch files](#launch-files)
+  - [Criar um pacote](#criar-um-pacote)
+  - [Compilar um pacote](#compilar-um-pacote)
+  - [Nós](#nós)
+  - [Servidor de parâmetros](#servidor-de-parâmetros)
+  - [roscore](#roscore)
+  - [Variáveis de ambiente](#variáveis-de-ambiente)
+- [Como os nós se comunicam](#como-os-nós-se-comunicam)
+- [Tópicos](#tópicos)
+  - [Comandos para tópicos](#comandos-para-tópicos)
+  - [Mensagens](#mensagens)
+  - [Criar um tipo de mensagem](#criar-um-tipo-de-mensagem)
+  - [Publishers](#publishers)
+  - [Subscribers](#subscribers)
+  - [Quiz de tópicos](#quiz-de-tópicos)
+- [Serviços](#serviços)
+  - [Comandos para serviços](#comandos-para-serviços)
+  - [Exemplos de serviços](#exemplos-de-serviços)
+  - [Mensagens de serviço](#mensagens-de-serviço)
+  - [Criar uma mensagem de serviço](#criar-uma-mensagem-de-serviço)
+  - [Usar uma classe Python num servidor de serviço](#usar-uma-classe-python-num-servidor-de-serviço)
+- [Ações](#ações)
+  - [Mensagens de ação](#mensagens-de-ação)
+  - [Chamar uma ação](#chamar-uma-ação)
+  - [Acompanhar a ação sem bloquear o programa](#acompanhar-a-ação-sem-bloquear-o-programa)
+  - [Cancelar um goal](#cancelar-um-goal)
+  - [Comunicação entre cliente e servidor de ação](#comunicação-entre-cliente-e-servidor-de-ação)
+  - [axclient](#axclient)
+  - [Servidor de ação](#servidor-de-ação)
+  - [Criar uma mensagem de ação](#criar-uma-mensagem-de-ação)
+- [Ferramentas de depuração](#ferramentas-de-depuração)
+  - [Logs](#logs)
+  - [rqt_console](#rqt_console)
+  - [rqt_plot](#rqt_plot)
+  - [rqt_graph](#rqt_graph)
+  - [rosbag](#rosbag)
+  - [RViz](#rviz)
+- [Navegação](#navegação)
+  - [Mapeamento](#mapeamento)
+  - [Localização](#localização)
+  - [Planejamento de trajetória](#planejamento-de-trajetória)
+  - [Navigation Stack e move_base](#navigation-stack-e-move_base)
+  - [Planejador global](#planejador-global)
+  - [Planejador local](#planejador-local)
+  - [Costmaps](#costmaps)
+  - [Comportamentos de recuperação](#comportamentos-de-recuperação)
+  - [Configuração do robô](#configuração-do-robô)
+  - [Transformações entre frames](#transformações-entre-frames)
+  - [Requisitos de hardware](#requisitos-de-hardware)
 
-### Como a launch file funciona?
-No arqivo launch, há algumas tags extras para definir parâmetros e redirecionamentos. A tag **param** define um parâmetro no Servidor de Parâmetros, de onde os nós obtêm parâmetros. Muitos nós utilizam parâmetros para evitar modificar o código-fonte, a baixo você pode ver como eles são adicionados.
+## Organização do repositório
 
-    ```
-    <launch>
-      <!-- turtlebot_teleop_key already has its own built in velocity smoother -->
-      <node pkg="turtlebot_teleop" type="turtlebot_teleop_key.py" name="turtlebot_teleop_keyboard"  output="screen">
-        <param name="scale_linear" value="0.5" type="double"/>
-        <param name="scale_angular" value="1.5" type="double"/>
-        <remap from="turtlebot_teleop_keyboard/cmd_vel" to="/cmd_vel"/>   <!-- cmd_vel_mux/input/teleop"/-->
-      </node>
-    </launch>
-    ```
+| Pasta | O que tem |
+| --- | --- |
+| [Pacotes/exemplos/](Pacotes/exemplos/) | 31 pacotes criados nos exercícios dos cursos. Cada seção deste guia aponta para o pacote que mostra o assunto funcionando, e a seção [Rodar um pacote de exemplo](#rodar-um-pacote-de-exemplo) explica como executá-los. A pasta `catkin_ws/` tem um workspace inteiro, com o pacote `my_package`. |
+| [projeto ROS Basics in 5 Days/](projeto%20ROS%20Basics%20in%205%20Days/) | Projeto de certificação do primeiro curso: um robô que segue paredes usando um tópico, um serviço e uma ação. O enunciado está no [leiame.md](projeto%20ROS%20Basics%20in%205%20Days/leiame.md). |
+| [projeto ROS Navigation in 5 Days/](projeto%20ROS%20Navigation%20in%205%20Days/) | Projeto de certificação do segundo curso: mapeamento, localização e planejamento de trajetória com um TurtleBot3. O enunciado está no [Leia me.md](projeto%20ROS%20Navigation%20in%205%20Days/Leia%20me.md). A subpasta `pacotes de referencia/` tem outra versão dos mesmos três pacotes. |
+| [Rtab/](Rtab/) | O texto do curso *RTAB-Map in ROS 101*, em inglês, num arquivo Word. |
+| [imagens/](imagens/) | As figuras usadas neste guia. |
 
-A tag **remap** redireciona mensagens de um tópico para outro. No caso a cima, o nó de teleop publica por padrão em `turtlebot_teleop_keyboard/cmd_vel`. Queremos que ele publique em `cmd_vel`, então a tag é adicionada.
+## Instalação do ROS Noetic
 
-Todos os launch file estão contidos em uma tag **launch**. Dentro dessa tag, você pode ver uma tag **node**, onde especificamos os seguintes parâmetros:
-* pkg="nome_do_pacote": Nome do pacote que contém o código do programa ROS a ser executado.
-* type="nome_do_arquivo_python.py": Nome do arquivo do programa que queremos executar.
-* name="nome_do_nó": Nome do nó ROS que lançará nosso arquivo Python.
-* output="tipo_de_saída": Através de qual canal você imprimirá a saída do arquivo Python.
+O Noetic roda no Ubuntu 20.04 (Focal). Os passos abaixo instalam o ROS a partir do repositório oficial `packages.ros.org`.
 
-### Criando um pacote ROS
-Quando queremos criar pacotes, precisamos trabalhar em um espaço de trabalho ROS, conhecido como espaço de trabalho Catkin (**catkin_ws**). Para fazer isso;
-1. Digite **roscd** no terminal. Você verá que é direcionado para um diretório `catkin_ws/devel`.
-2. Digitar `cd ..` para subir um diretório. Você deverá terminar aqui em `/home/user/catkin_ws`.
-3. Dentro deste espaço de trabalho, há um diretório chamado `src`. Esta pasta conterá todos os pacotes criados. Sempre que você quiser criar um novo pacote, é necessário estar neste diretório (`catkin_ws/src`). Digite no seu terminal `cd src` para mover-se para o diretório de origem.
-4. Agora estamos prontos para criar nosso primeiro pacote! Para criar um pacote, digite no seu terminal: `catkin_create_pkg nome_do_pacote package_dependencies`. O **nome_do_pacote** é o nome do pacote que você deseja criar, e o **package_dependencies** são os nomes de outros pacotes ROS dos quais seu pacote depende (rospy, std_msgs...).
-5. Isso criará dentro do nosso diretório src um novo pacote com alguns arquivos e diretórios (src, CMakeLists.txt e package.xml).
+1. Cadastre o repositório do ROS no apt. O comando cria o arquivo `/etc/apt/sources.list.d/ros-latest.list`, que diz ao apt onde buscar os pacotes:
 
-Para verificar se nosso pacote foi criado com sucesso, podemos usar alguns comandos ROS relacionados a pacotes. Por exemplo, vamos digitar:
-* `rospack list | grep nome_do_pacote`: Para filtrar, de todos os pacotes localizados no sistema ROS, o pacote chamado "nome_do_pacote".
-* `roscd nome_do_pacote`: Leva você à localização no disco rígido do pacote chamado "nome_do_pacote".
+   ```bash
+   sudo sh -c 'echo "deb http://packages.ros.org/ros/ubuntu $(lsb_release -sc) main" > /etc/apt/sources.list.d/ros-latest.list'
+   ```
 
-Dentro do pacote deve conter;
+2. Adicione a chave do repositório. O apt usa essa chave para confirmar que os pacotes vêm mesmo do ROS:
 
-7. Um diretório chamado **src**: dentro desse diretório deve ficar o arquivo python. Verifique se o arquivo tem permissão de execusão.
-   * A primeira linha do arquivo deve conter **#! /usr/bin/env python **.
-   * Deve importar a bilioteca **rospy** (import rospy).
-     
-8. Um diretório chamado **launch**: Dentro desse diretório deve conter um arquivo de extensão **.launch**. O arquivo louch deve conter algo semelhante com o que foi descrito no tópico a cima; "Como a launch file funciona?".
+   ```bash
+   wget http://packages.ros.org/ros.key -O - | sudo apt-key add -
+   ```
 
-Para executar o programa criado no pacote, execute o comando `roslaunch nome_do_pacote nome_package_launch_file.launch`.
+   A forma de instalar essa chave já mudou algumas vezes, e o `apt-key` está obsoleto nas versões mais novas do Ubuntu. Se o passo 3 der erro de chave (`NO_PUBKEY` ou chave expirada), use o passo de chaves da [página oficial de instalação do Noetic](https://wiki.ros.org/noetic/Installation/Ubuntu), que é atualizada quando a chave muda.
 
-Às vezes, o ROS não detectará um novo pacote quando você acabou de criá-lo, então você não poderá fazer um `roslaunch`. Nesse caso, você pode forçar o ROS a atualizar sua lista de pacotes com o comando: `rospack profile`.
+3. Atualize a lista de pacotes. O comando deve terminar sem erros e listar endereços de `packages.ros.org`:
 
-[Veja nesse diretório](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos) exemplo de pacotes criados.
+   ```bash
+   sudo apt-get update
+   ```
 
-### Compilando um pacote
-Quando você cria um pacote, geralmente precisará compilá-lo para fazê-lo funcionar. Existem diferentes métodos que podem ser usados para compilar seus pacotes ROS, o mais comum: **catkin_make**.
+4. Instale a versão completa para desktop, que traz o ROS, as ferramentas gráficas (RViz e rqt) e o simulador Gazebo:
 
-Este comando irá compilar todo o seu diretório src, e ele precisa ser executado no seu diretório catkin_ws para funcionar (`cd ~/catkin_ws`). Se você tentar compilar a partir de outro diretório, não funcionará.
+   ```bash
+   sudo apt-get install ros-noetic-desktop-full
+   ```
 
-Depois de compilar, também é muito importante "sourcer" (fornecer) o seu espaço de trabalho. Isso garantirá que o ROS sempre obtenha as últimas alterações feitas no seu espaço de trabalho: `source devel/setup.bash`.
+   Outros pacotes seguem o padrão `ros-noetic-<nome do pacote>`. Para a parte de navegação deste guia, por exemplo, instale o gmapping e a Navigation Stack (que traz o `amcl`, o `map_server` e o `move_base`):
 
-Às vezes (por exemplo, em projetos grandes), você não vai querer compilar todos os seus pacotes, mas apenas aquele(s) onde você fez alterações. Você pode fazer isso com o seguinte comando: `catkin_make --only-pkg-with-deps nome_do_pacote`.
+   ```bash
+   sudo apt-get install ros-noetic-slam-gmapping ros-noetic-navigation
+   ```
 
-## Os nós do ROS
-Nós do ROS são basicamente programas feitos no ROS. O comando ROS para ver quais nós estão realmente em execução em um computador é: `rosnode list`.
+5. Carregue as variáveis de ambiente do ROS. Sem isso, o terminal não encontra os comandos `roscore`, `rosrun` e os demais. O primeiro comando vale só para o terminal atual; o segundo grava a linha no `.bashrc`, para que todo terminal novo já abra com o ROS carregado.
 
-Para ver informações sobre um nó, podemos usar o comando: `rosnode info nome_do_nó`. 
+   ```bash
+   source /opt/ros/noetic/setup.bash
+   echo "source /opt/ros/noetic/setup.bash" >> ~/.bashrc
+   ```
 
-**rosrun** permite executar um nó de forma simples, sem a necessidade de especificar o caminho completo para o executável. Você só precisa fornecer o nome do pacote e o nome do nó: `rosrun nome_do_pacote nome_do_nó`. É possível passar argumentos adicionais ao nó que está sendo executado. Por exemplo: `rosrun turtlesim turtle_teleop_key _param:=value`, "_param:=value" define um parâmetro ROS específico que será passado ao nó.
+   Se houver mais de uma distribuição do ROS instalada, é esse `source` que decide qual delas o terminal usa.
 
-## Parameter Server
-Um servidor de parâmetros é um dicionário que o ROS usa para armazenar parâmetros. Esses parâmetros podem ser usados pelos nós em tempo de execução e são normalmente usados para dados estáticos, como parâmetros de configuração.
-* Para obter uma lista desses parâmetros, você pode digitar: `rosparam list`.
-* Para obter o valor de um parâmetro específico, você pode digitar: `rosparam get nome_do_parâmetro`.
-* E para definir um valor para um parâmetro, você pode digitar: `rosparam set nome_do_parâmetro valor_do_parâmetro`.
+6. Instale as ferramentas usadas para baixar dependências e montar workspaces:
 
-## ROS Core
-Para que tudo isso funcione, precisamos ter um roscore em execução. O roscore é o processo principal que gerencia todo o sistema ROS. Você sempre precisa ter um roscore em execução para trabalhar com o ROS. O comando que inicia um roscore é: `roscore`.
+   ```bash
+   sudo apt install python3-rosdep python3-rosinstall python3-rosinstall-generator python3-wstool build-essential
+   ```
 
-Veja um diagrama de um Roscore.
+7. Inicialize o `rosdep`, que instala as dependências de sistema dos pacotes e é exigido por alguns componentes do ROS:
 
-![roscore diagrama](https://github.com/marcospontoexe/ROS/blob/main/imagens/roscore.jpg).
+   ```bash
+   sudo rosdep init
+   rosdep update
+   ```
 
-## Variáveis de ambiente
-O ROS usa um conjunto de variáveis de ambiente do sistema Linux para funcionar corretamente. Você pode verificar essas variáveis digitando: `export | grep ROS`.
+### Como verificar a instalação
 
-As variáveis mais importantes são;
-**ROS_MASTER_URI**: Contém o URL onde o ROS Core está sendo executado. Normalmente, é o próprio computador (localhost).
-**ROS_PACKAGE_PATH**: Contém os caminhos no seu disco rígido onde o ROS possui pacotes.
+1. Abra um terminal e rode `roscore`. Ele deve mostrar, entre outras linhas, `started core service [/rosout]` e ficar rodando.
+2. Em outro terminal, rode `roscd`. O terminal deve ir para a pasta `/opt/ros/noetic`.
 
-## Python POO
-Para mais detalhes sobre orientação a objetos, acesse meu repósitório [POO (Object-Oriented Programming) no Python](https://github.com/marcospontoexe/Python/blob/main/README.md).
+### Criar um workspace catkin
 
-[Veja esse pacote, "poo"](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/poo), uma classe chamada "MoveBB8", implementada no código "bb8_move_circle_class.py," foi criada para mover o robo bb8 em circulo. Essa classe é importada pelo código "bb8_move_circle_service_server.py", que inicia o serviço "/move_bb8_in_circle", instanciando um objeto da classe MoveBB8 para fazer o robo andar em circulo durante um tempo fornecido pela variável de Resquest "duration". Quando o serviço move_bb8_in_circle for chamado (`rosservice call /move_bb8_in_circle [TAB]+[TAB]`) o robo começa a se mover em circulo por um determinado tempo.  
+Os pacotes que você cria ficam num workspace catkin, uma pasta com uma estrutura que o ROS sabe compilar. Por convenção, ela se chama `catkin_ws` (de *catkin workspace*).
 
+1. Crie a pasta do workspace com a subpasta `src`, onde ficam os pacotes:
+
+   ```bash
+   mkdir -p ~/catkin_ws/src
+   ```
+
+2. Compile o workspace vazio:
+
+   ```bash
+   cd ~/catkin_ws
+   catkin_make
+   ```
+
+   O `catkin_make` cria as pastas `build` e `devel` e o arquivo `src/CMakeLists.txt`. Dentro de `devel` ficam vários arquivos `setup.*sh`.
+
+3. Carregue o workspace no terminal. Isso põe os pacotes dele por cima dos pacotes do ROS instalados em `/opt/ros/noetic`:
+
+   ```bash
+   source devel/setup.bash
+   ```
+
+4. Confira a variável `ROS_PACKAGE_PATH`, que lista as pastas onde o ROS procura pacotes:
+
+   ```bash
+   echo $ROS_PACKAGE_PATH
+   ```
+
+   A saída deve começar pela pasta `src` do seu workspace, por exemplo `/home/<seu usuário>/catkin_ws/src:/opt/ros/noetic/share`. Se você tiver outros workspaces carregados, eles também aparecem na lista.
+
+O `source devel/setup.bash` vale só para o terminal em que foi rodado. Repita-o em cada terminal novo, ou acrescente a linha ao `.bashrc`, como no passo 5 da instalação.
+
+### Rodar um pacote de exemplo
+
+Boa parte dos exemplos controla robôs das simulações do curso: o BB-8, o Kobuki, o TurtleBot, o Husky, um drone (pacote `ardrone_as`) e o braço robótico `iri_wam`. Essas simulações já vêm prontas no ambiente da The Construct. Fora dele, instale a simulação correspondente ou troque os nomes de tópicos e serviços pelos do seu robô.
+
+Com o ROS instalado e o workspace `~/catkin_ws` criado, os passos abaixo rodam o pacote `my_package`, que não depende de simulação nenhuma.
+
+1. Na raiz deste repositório, copie o pacote para a pasta `src` do workspace:
+
+   ```bash
+   cp -r Pacotes/exemplos/catkin_ws/src/my_package ~/catkin_ws/src/
+   ```
+
+2. Dê permissão de execução aos scripts Python. Eles estão guardados no repositório sem essa permissão, e o ROS só executa arquivos que a têm.
+
+   ```bash
+   chmod +x ~/catkin_ws/src/my_package/src/*.py
+   ```
+
+3. Os scripts começam com `#! /usr/bin/env python`, e não `python3`. No Ubuntu 20.04, o comando `python` só existe depois de instalar o pacote `python-is-python3`:
+
+   ```bash
+   sudo apt install python-is-python3
+   ```
+
+4. Compile o pacote e carregue o ambiente do workspace:
+
+   ```bash
+   cd ~/catkin_ws
+   catkin_make --only-pkg-with-deps my_package
+   source devel/setup.bash
+   ```
+
+5. Rode a launch file do pacote:
+
+   ```bash
+   roslaunch my_package my_package_launch_file.launch
+   ```
+
+   O terminal deve mostrar a frase `Help me Obi-Wan Kenobi, you're my only hope` duas vezes por segundo, até você apertar Ctrl+C.
+
+Para os outros pacotes, troque `my_package` pelo nome do pacote e confira o nome das pastas dos scripts (alguns usam `scripts/`, outros `src/` ou `script/`).
+
+## Conceitos básicos
+
+O ROS (Robot Operating System) é um conjunto de ferramentas, bibliotecas e convenções para escrever software de robôs. Apesar do nome, não é um sistema operacional: ele roda sobre o Linux e cuida da troca de mensagens entre programas, do acesso ao hardware e da visualização de dados. Um sistema ROS é formado por vários programas pequenos, os nós, que conversam entre si.
+
+O trabalho com um pacote segue sempre o mesmo ciclo:
+
+```mermaid
+flowchart LR
+    A["Criar o pacote<br/>(catkin_create_pkg)"] --> B["Escrever os nós<br/>e as launch files"]
+    B --> C["Compilar<br/>(catkin_make)"]
+    C --> D["Carregar o ambiente<br/>(source devel/setup.bash)"]
+    D --> E["Executar<br/>(roslaunch ou rosrun)"]
+    E -- "mudou o código" --> C
 ```
-#! /usr/bin/env python
 
-import rospy
-from std_srvs.srv import Empty, EmptyResponse 
-from bb8_move_circle_class import MoveBB8
+Leia da esquerda para a direita: você cria o pacote uma vez, escreve o código, compila, carrega o ambiente e executa. Quando muda o código, volta à compilação. As seções a seguir explicam cada etapa.
 
-def my_callback(request):
-    rospy.loginfo("The Service move_bb8_in_circle has been called")
-    movebb8_object = MoveBB8()
-    movebb8_object.move_bb8()
-    rospy.loginfo("Finished service move_bb8_in_circle")
-    return EmptyResponse() 
+### Pacotes
 
-rospy.init_node('service_move_bb8_in_circle_server') 
-my_service = rospy.Service('/move_bb8_in_circle', Empty , my_callback)
-rospy.loginfo("Service /move_bb8_in_circle Ready")
-rospy.spin() # keep the service open.
+O ROS organiza os programas em pacotes. Um pacote reúne tudo o que um programa ROS precisa: código em Python ou C++, arquivos de configuração, de compilação, de parâmetros e as launch files. A estrutura básica é esta:
+
+- `launch/`: as launch files.
+- `src/`: o código-fonte (Python ou C++).
+- `CMakeLists.txt`: as regras de compilação do CMake.
+- `package.xml`: as informações do pacote e as dependências dele.
+
+Para ir até a pasta de um pacote, use `roscd <nome_do_pacote>`.
+
+### Launch files
+
+Um programa ROS costuma ser iniciado por uma launch file, um arquivo XML com extensão `.launch` guardado dentro do pacote. O comando é `roslaunch <nome_do_pacote> <launch_file>`, em que `<nome_do_pacote>` é o pacote que contém a launch file e `<launch_file>` é o nome do arquivo.
+
+Veja uma launch file que inicia o teleoperador de teclado do TurtleBot:
+
+```xml
+<launch>
+  <!-- turtlebot_teleop_key already has its own built in velocity smoother -->
+  <node pkg="turtlebot_teleop" type="turtlebot_teleop_key.py" name="turtlebot_teleop_keyboard"  output="screen">
+    <param name="scale_linear" value="0.5" type="double"/>
+    <param name="scale_angular" value="1.5" type="double"/>
+    <remap from="turtlebot_teleop_keyboard/cmd_vel" to="/cmd_vel"/>   <!-- cmd_vel_mux/input/teleop"/-->
+  </node>
+</launch>
 ```
+
+Todo o conteúdo fica dentro da tag `launch`. Cada tag `node` inicia um nó e tem estes atributos:
+
+- `pkg`: o pacote que contém o programa.
+- `type`: o arquivo do programa a executar, por exemplo um script Python.
+- `name`: o nome que o nó terá no ROS.
+- `output`: para onde vai a saída do programa (`screen` mostra no terminal).
+
+Dentro de `node` podem aparecer outras tags:
+
+- `param` grava um parâmetro no [servidor de parâmetros](#servidor-de-parâmetros), de onde o nó o lê. Assim dá para mudar o comportamento do nó sem mexer no código.
+- `remap` troca o nome de um tópico. No exemplo, o nó publicaria em `turtlebot_teleop_keyboard/cmd_vel`, mas queremos que publique em `/cmd_vel`, então a tag faz o redirecionamento.
+
+### Criar um pacote
+
+Pacotes são criados dentro da pasta `src` de um workspace catkin (veja [Criar um workspace catkin](#criar-um-workspace-catkin)).
+
+1. Vá para a pasta `src` do workspace:
+
+   ```bash
+   cd ~/catkin_ws/src
+   ```
+
+   Outra forma de chegar lá é digitar `roscd`, que leva a `catkin_ws/devel` quando o workspace está carregado, depois `cd ..` e `cd src`.
+
+2. Crie o pacote. O primeiro argumento é o nome do pacote e os seguintes são os pacotes ROS de que ele depende:
+
+   ```bash
+   catkin_create_pkg my_package rospy std_msgs
+   ```
+
+   O comando cria a pasta `my_package` com a subpasta `src`, o `CMakeLists.txt` e o `package.xml`. Se você já copiou o `my_package` deste repositório na seção [Rodar um pacote de exemplo](#rodar-um-pacote-de-exemplo), apague a cópia antes (`rm -r ~/catkin_ws/src/my_package`) ou dê outro nome ao pacote novo.
+
+3. Confira se o ROS encontra o pacote:
+
+   ```bash
+   rospack list | grep my_package
+   roscd my_package
+   ```
+
+   O primeiro comando deve listar o pacote, e o segundo deve levar você até a pasta dele. Se o ROS não encontrar um pacote recém-criado, atualize a lista de pacotes com `rospack profile`.
+
+4. Coloque o script Python, por exemplo `simple.py`, na pasta `src` do pacote. A primeira linha do script deve ser `#! /usr/bin/env python`, que diz ao sistema qual interpretador usar, e o script precisa importar a biblioteca `rospy`. Dê permissão de execução ao arquivo com `chmod +x`. No Ubuntu 20.04, esse `python` da primeira linha exige o pacote `python-is-python3` (veja o passo 3 de [Rodar um pacote de exemplo](#rodar-um-pacote-de-exemplo)).
+
+5. Crie a pasta `launch` no pacote e, dentro dela, a launch file `my_package_launch_file.launch`. Use o formato da seção [Launch files](#launch-files), com uma tag `node` em que `pkg="my_package"` e `type="simple.py"`.
+
+6. Compile o pacote, carregue o ambiente e execute o programa. A seção seguinte, [Compilar um pacote](#compilar-um-pacote), explica o `catkin_make` e o `source`.
+
+   ```bash
+   cd ~/catkin_ws
+   catkin_make
+   source devel/setup.bash
+   roslaunch my_package my_package_launch_file.launch
+   ```
+
+O pacote [Pacotes/exemplos/catkin_ws/src/my_package](Pacotes/exemplos/catkin_ws/src/my_package) segue exatamente esses passos. Os outros pacotes criados nos cursos estão em [Pacotes/exemplos](Pacotes/exemplos).
+
+### Compilar um pacote
+
+Depois de criar ou alterar um pacote, compile o workspace com `catkin_make`. O comando compila tudo o que está em `src` e só funciona se for rodado na raiz do workspace:
+
+```bash
+cd ~/catkin_ws
+catkin_make
+```
+
+Em seguida, carregue o workspace com `source devel/setup.bash`. Sem isso, o ROS não enxerga as mudanças que você acabou de compilar.
+
+Em projetos grandes, compilar tudo demora. Para compilar só um pacote e as dependências dele, use:
+
+```bash
+catkin_make --only-pkg-with-deps <nome_do_pacote>
+```
+
+### Nós
+
+Os nós são os programas do ROS. Comandos úteis:
+
+- `rosnode list` mostra os nós em execução.
+- `rosnode info <nome_do_nó>` mostra os detalhes de um nó, como os tópicos que ele publica e assina.
+- `rosrun <nome_do_pacote> <nome_do_executável>` executa um nó sem precisar de launch file nem do caminho completo do arquivo. Dá para passar parâmetros na mesma linha: em `rosrun turtlesim turtle_teleop_key _param:=value`, o trecho `_param:=value` define o parâmetro `param` desse nó.
+
+### Servidor de parâmetros
+
+O servidor de parâmetros é um dicionário em que o ROS guarda parâmetros. Os nós leem esses valores durante a execução, e eles costumam guardar dados fixos, como configurações.
+
+- `rosparam list` lista os parâmetros.
+- `rosparam get <nome_do_parâmetro>` mostra o valor de um parâmetro.
+- `rosparam set <nome_do_parâmetro> <valor>` muda o valor de um parâmetro.
+
+### roscore
+
+O `roscore` é o processo principal do ROS: ele registra os nós e permite que eles se encontrem. Nada funciona sem um `roscore` rodando, e o comando para iniciá-lo é simplesmente `roscore`. O `roslaunch` inicia um `roscore` sozinho se não houver nenhum rodando; o `rosrun`, não.
+
+![Diagrama do roscore](imagens/roscore.jpg)
+
+### Variáveis de ambiente
+
+O ROS depende de algumas variáveis de ambiente do Linux. Para ver todas, rode `export | grep ROS`. As mais importantes são:
+
+- `ROS_MASTER_URI`: o endereço onde o `roscore` está rodando. Normalmente é o próprio computador (`localhost`).
+- `ROS_PACKAGE_PATH`: as pastas do disco onde o ROS procura pacotes.
+
+## Como os nós se comunicam
+
+Os nós trocam mensagens de três formas: tópicos, serviços e ações. O diagrama mostra quem envia o quê em cada uma.
+
+```mermaid
+flowchart LR
+    subgraph T["Tópico"]
+        P[Publisher] -- mensagem --> S[Subscriber]
+    end
+    subgraph SV["Serviço"]
+        C[Cliente] -- Request --> SS[Servidor]
+        SS -- Response --> C
+    end
+    subgraph A["Ação"]
+        CA[Cliente de ação] -- goal --> SA[Servidor de ação]
+        SA -- "feedback (várias vezes)" --> CA
+        SA -- result --> CA
+    end
+```
+
+Cada caixa é um tipo de comunicação. No tópico, a mensagem vai num só sentido, do publisher para quem estiver ouvindo. No serviço, o cliente faz um pedido (Request) e recebe uma resposta (Response). Na ação, o cliente envia um objetivo (goal), recebe notícias do andamento (feedback) enquanto a tarefa roda e, no fim, o resultado (result).
+
+A tabela resume quando usar cada uma, com base nas seções a seguir:
+
+| | Tópico | Serviço | Ação |
+| --- | --- | --- | --- |
+| Tipo de troca | Fluxo contínuo de mensagens | Pedido e resposta | Pedido, acompanhamento e resposta |
+| Quem chama fica esperando? | Não | Sim, até a resposta chegar | Não, pode fazer outras coisas enquanto isso |
+| Partes da mensagem | 1 | 2: Request e Response | 3: goal, result e feedback |
+| Exemplo deste guia | Leituras do laser | Mover o robô por um tempo e parar | Tirar fotos durante 10 segundos |
 
 ## Tópicos
-O ROS lida quase que inteiramente com suas comunicações (mensagens) por meio de tópicos. Até mesmo sistemas de comunicação mais complexos, como **serviços** ou **ações**, dependem, em última análise, de tópicos. É por isso que eles são tão importantes! Através dos tópicos do ROS, você será capaz, por exemplo, de se comunicar com seu robô para fazê-lo se mover, ler as leituras dos sensores do seu robô e muito mais.
 
-Um tópico é um canal, onde outros nós ROS podem tanto publicar quanto ler informações (mensagens) para que eles possam se comunicar.
+Um tópico é um canal com nome em que os nós publicam e leem mensagens. É por tópicos que você manda o robô se mover e lê os sensores dele, e as [ações](#ações) também são construídas sobre tópicos.
 
-Você pode solicitar informações sobre um tópico digitando `rostopic info nome_do_tópico`. A saída indica:
-* Type: Tipo de informação publicada, 
-* Publisher: Nó que está publicando essa informação,
-* Subscribers: Se há um nó ouvindo essa informação.
+### Comandos para tópicos
 
-Alguns comando úteis:
-* Para obter uma lista de tópicos disponíveis em um sistema ROS: `rostopic list`.
-* O comando `rostopic echo /nome_do_tópico` mostra as informações que estão sendo publicadas em um tópico.
-* Para ler apenas a última mensagem publicada em um tópico com o comando: `rostopic echo nome_do_tópico -n1`.
-* Para obter informações sobre um determinado tópico: `rostopic info nome_do_tópico`.
-* Você pode verificar as diferentes opções que o comando rostopic possui usando o próximo comando: `rostopic -h`.
+- `rostopic list` lista os tópicos disponíveis.
+- `rostopic echo /nome_do_tópico` mostra as mensagens publicadas no tópico, uma atrás da outra.
+- `rostopic echo /nome_do_tópico -n1` mostra só a próxima mensagem publicada.
+- `rostopic info /nome_do_tópico` mostra o tipo de mensagem do tópico (`Type`), os nós que publicam nele (`Publishers`) e os nós que o assinam (`Subscribers`).
+- `rostopic -h` lista todas as opções do `rostopic`.
 
 ### Mensagens
-Como você pode ter notado, os tópicos lidam com informações por meio de mensagens. Existem muitos tipos diferentes de mensagens. Você até pode criar suas próprias mensagens, mas é recomendável usar as mensagens padrão do ROS sempre que possível. Veja a baixo os tipos de menssagens padrões do ROS
 
-![tipo de mensagens](https://github.com/marcospontoexe/ROS/blob/main/imagens/tipo%20de%20mensagens.png)
+Os tópicos transportam mensagens, e cada tópico tem um tipo de mensagem. O ROS já traz muitos tipos prontos, e vale usá-los sempre que possível em vez de criar um novo. A figura mostra alguns pacotes de mensagens padrão:
 
-As mensagens são definidas em arquivos **.msg**, que estão localizados dentro de um diretório chamado **msg** de um pacote.
+![Tipos de mensagens padrão do ROS](imagens/tipo%20de%20mensagens.png)
 
-Para obter informações sobre uma mensagem, use o comando `rosmsg show tipo_da_mensagem`.
+Cada tipo de mensagem é definido num arquivo `.msg`, guardado na pasta `msg` de um pacote. Para ver os campos de um tipo, use `rosmsg show <tipo_da_mensagem>`.
 
-#### Criando um tipo de mensagem
-Para criar uma nova mensagem, você precisará seguir os seguintes passos:
-1. Crie um diretório chamado **msg** dentro do seu pacote.
-2. Dentro deste diretório, crie um arquivo chamado **Nome_da_sua_mensagem.msg**.
-3. Modifique o arquivo CMakeLists.txt. 
-4. Modifique o arquivo package.xml.
-5. Compile.
-6. Use no código.
+### Criar um tipo de mensagem
 
-**Atenção** existe um problema no ROS que pode causar problemas ao importar mensagens do diretório msg. Se o nome do seu pacote for o mesmo que o do arquivo Python que importa a mensagem, isso causará um erro dizendo que não encontra o elemento msg. Isso ocorre devido à forma como o Python funciona. Portanto, você deve ter cuidado para não nomear o arquivo Python exatamente igual ao seu pacote pai. Isso causará um erro de importação porque ele tentará importar a mensagem do arquivo my_package.py, de um diretório .msg que não existe.
+Quando nenhuma mensagem pronta serve, você pode criar a sua. O exemplo desta seção cria a mensagem `Age`, que guarda uma idade em anos, meses e dias. São seis passos:
 
-Por exemplo, vamos criar uma mensagem que indica a idade, com anos, meses e dias.
+1. Criar a pasta `msg` dentro do pacote.
+2. Criar o arquivo da mensagem.
+3. Editar o `CMakeLists.txt`.
+4. Editar o `package.xml`.
+5. Compilar.
+6. Usar a mensagem no código.
 
-##### Criando um arquivo.msg
-Dentro do diretório "msg" crie um arquivo com extensão **.msg** (para este exemplo: Age.msg), e coloque as variáveis usadas nesse arquivo, para o nosso exemplo veja a baixo:
-```
+**Cuidado com o nome do script.** Se o script Python que importa a mensagem tiver o mesmo nome do pacote, a importação falha com um erro dizendo que não encontra `msg`. Num pacote `my_package`, por exemplo, um script `my_package.py` faz o Python procurar a mensagem dentro do próprio script em vez do pacote. Dê ao script um nome diferente do pacote.
+
+**Passo 2: o arquivo `.msg`.** Dentro da pasta `msg`, crie o arquivo `Age.msg` com um campo por linha, no formato `tipo nome`:
+
+```text
 float32 years
 float32 months
 float32 days
 ```
 
-##### Modificando o arquivo **CMakeLists.txt**
-Você terá que editar quatro funções dentro do arquivo CMakeLists.txt:
-1. find_package(): Aqui é onde todos os pacotes necessários para COMPILAR as mensagens dos tópicos, serviços e ações são inseridos. No package.xml, você precisa declará-los como build_depend.
-    * DICA 1: Se você abrir o arquivo CMakeLists.txt no seu IDE, verá que quase todo o arquivo está comentado. Isso inclui algumas das linhas que você terá que modificar. Em vez de copiar e colar as linhas abaixo, encontre os equivalentes no arquivo e descomente-os, e depois adicione as partes que estão faltando.
-    ```
-      find_package(catkin REQUIRED COMPONENTS
-        rospy
-        std_msgs
-        message_generation   # Adicione message_generation aqui, depois dos outros pacotes
-      )
-    ```
-2. add_message_files(): Essa função inclui todas as mensagens deste pacote (na pasta msg) para serem compiladas. O arquivo deve se parecer com isso.
-    ```
-    add_message_files(
-      FILES
-      Age.msg
-    ) # Não esqueça de DESCOMENTAR essa função
-    ```
-3. generate_messages(): Aqui é onde os pacotes necessários para a compilação das mensagens são importados.
-    ```
-    generate_messages(
-      DEPENDENCIES
-      std_msgs
-    ) # Não esqueça de DESCOMENTAR essa função
-    ```
-4. catkin_package(): Aqui são listados todos os pacotes que serão necessários para alguém que execute algo do seu pacote. Todos os pacotes listados aqui devem estar no package.xml como **exec_depend**.
-    ```
-    catkin_package(
-      CATKIN_DEPENDS rospy message_runtime   
-    )
-    ```
+**Passo 3: o `CMakeLists.txt`.** Edite quatro funções. Quase todo o `CMakeLists.txt` gerado pelo `catkin_create_pkg` vem comentado, inclusive estas funções; em vez de colar o texto abaixo, procure cada função no arquivo, tire o comentário e complete o que falta.
 
-##### Modificando o arquivo **package.xml**
-Basta adicionar estas 3 linhas detro da tag "package" do arquivo package.xml.
-```
-<build_depend>message_generation</build_depend> 
+1. `find_package()` lista os pacotes necessários para compilar mensagens de tópicos, serviços e ações. No `package.xml`, eles entram como `build_depend`.
 
+   ```cmake
+   find_package(catkin REQUIRED COMPONENTS
+     rospy
+     std_msgs
+     message_generation   # acrescente message_generation depois dos outros pacotes
+   )
+   ```
+
+2. `add_message_files()` lista as mensagens do pacote (as da pasta `msg`) que serão compiladas.
+
+   ```cmake
+   add_message_files(
+     FILES
+     Age.msg
+   )
+   ```
+
+3. `generate_messages()` importa os pacotes usados na compilação das mensagens.
+
+   ```cmake
+   generate_messages(
+     DEPENDENCIES
+     std_msgs
+   )
+   ```
+
+4. `catkin_package()` lista os pacotes de que precisa quem for executar algo do seu pacote. Todos eles devem estar no `package.xml` como `exec_depend`.
+
+   ```cmake
+   catkin_package(
+     CATKIN_DEPENDS rospy message_runtime
+   )
+   ```
+
+**Passo 4: o `package.xml`.** Acrescente estas três linhas dentro da tag `package`:
+
+```xml
+<build_depend>message_generation</build_depend>
 <build_export_depend>message_runtime</build_export_depend>
 <exec_depend>message_runtime</exec_depend>
 ```
 
-##### Compilando 
-Agora você precisa compilar as mensagens. Para fazer isso, digite no terminal:
-1. `roscd; cd ..`
-2. `catkin_make --only-pkg-with-deps nome_do_pacote`
-3. `source devel/setup.bash`, Isso executa este arquivo bash que configura, entre outras coisas, as novas mensagens geradas criadas através do catkin_make. Se você não fizer isso, pode ocorrer um erro de importação em Python, dizendo que não encontra a mensagem gerada. **Execute este comando no terminal em que for usar**.
+**Passo 5: compilar.** Na raiz do workspace, compile o pacote e carregue o ambiente:
 
-Para verificar se sua mensagem foi criada com sucesso, digite em seu terminal `rosmsg show nome_da_mensagem_criada` (para esse exemplo `rosmsg show Age`). Se a estrutura da mensagem aparecer, significa que sua mensagem foi criada com sucesso e está pronta para ser usada em seus programas ROS.
+```bash
+roscd; cd ..
+catkin_make --only-pkg-with-deps <nome_do_pacote>
+source devel/setup.bash
+```
 
-[Veja nesse nó](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/message) um mensagem do tipo float32 criada para indicar a idade, com anos, meses e dias.
+O `source` carrega, entre outras coisas, as mensagens que o `catkin_make` acabou de gerar. Rode-o em todo terminal em que for usar a mensagem; sem ele, o Python dá erro de importação dizendo que não encontra a mensagem.
+
+Para confirmar que a mensagem foi criada, rode `rosmsg show Age`. Se aparecerem os três campos, ela está pronta para uso.
+
+**Passo 6: usar a mensagem.** No pacote [message](Pacotes/exemplos/message), o arquivo `msg/Age.msg` define essa mensagem, e o nó `publish_age_node`, do script `publish_age.py`, a importa e a publica no tópico `/age_info`.
 
 ### Publishers
-Um publisher é um nó que fica publicando uma mensagem em um tópico.
 
-Este comando publicará a mensagem que você especificar com o valor que você especificar, no tópico que você especificar: `rostopic pub topic_name message_type value` (por exemplo `rostopic pub /counter std_msgs/Int32 5`).
+Um publisher envia mensagens para um tópico. Pelo terminal, você publica uma mensagem com `rostopic pub <tópico> <tipo_da_mensagem> <valor>`, por exemplo:
 
-[Veja nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_publisher_example_pkg) um nó publisher que fica publicando uma menssagens do tipo **Int32*.
+```bash
+rostopic pub /counter std_msgs/Int32 5
+```
 
-[Veja nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_publisher_move_pkg) um nó publisher criado para mover um robo em circulo. O programa em Python cria um nó (move_robot_node) para publicar uma menssagem (Twist), através do tópico **cmd_vel** para mover o robo em circulo. 
+Exemplos:
 
-### Subscriber
-Um Subscriber é um nó que lê informações de um tópico.
+- [my_publisher_example_pkg](Pacotes/exemplos/my_publisher_example_pkg): o nó `topic_publisher` publica no tópico `/counter` uma mensagem `Int32` duas vezes por segundo, somando 1 ao valor a cada vez.
+- [my_publisher_move_pkg](Pacotes/exemplos/my_publisher_move_pkg): o nó `move_robot_node` publica uma mensagem `Twist` no tópico `/cmd_vel` para fazer o robô andar em círculo.
 
-[Veja nesse nó do tipo subscriber](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_subscriber_example_pkg) como receber uma mensagem do tipo **Int32** pelo tópico **counter**.
+### Subscribers
 
-[Veja aqui](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_subscriber_odometry_pkg) um nó subscriber chamado de "odometry_node" que recebe uma mensagem do tipo **Odometry** pelo tópico **odom**.
+Um subscriber lê as mensagens de um tópico.
 
-[Veja o quiz](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/topics_quiz) proposto no módulo cinco do curso ["ROS basics in 5 dyas (python)"](https://app.theconstruct.ai/courses/55). O quiz propoem criar um nó para guiar o robo.
-1. Crie um Publisher que escreva no tópico /cmd_vel para movimentar o robô.
-2. Crie um Subscriber que leia do tópico /kobuki/laser/scan. Este é o tópico onde o laser publica seus dados.
-3. Dependendo das leituras que você receber do tópico do laser, você terá que alterar os dados que está enviando para o tópico /cmd_vel para evitar a parede. Isso significa usar os valores do laser para decidir.
+- [my_subscriber_example_pkg](Pacotes/exemplos/my_subscriber_example_pkg): o nó `topic_subscriber` recebe as mensagens `Int32` do tópico `/counter`.
+- [my_subscriber_odometry_pkg](Pacotes/exemplos/my_subscriber_odometry_pkg): o nó `odometry_node` recebe as mensagens `Odometry` do tópico `/odom`.
 
-Seu programa deve seguir a seguinte lógica:
-1. Se a leitura do laser à frente do robô for superior a 1 metro, o robô avançará.
-2. Se a leitura do laser à frente do robô for inferior a 1 metro, o robô virará à esquerda.
-3. Se a leitura do laser ao lado direito do robô for inferior a 1 metro, o robô virará à esquerda.
-4. Se a leitura do laser ao lado esquerdo do robô for inferior a 1 metro, o robô virará à direita.
+### Quiz de tópicos
+
+O pacote [topics_quiz](Pacotes/exemplos/topics_quiz) resolve o quiz do módulo 5 do curso [ROS Basics in 5 Days](https://app.theconstruct.ai/courses/55), que pede um nó para guiar o robô sem bater nas paredes:
+
+1. Um publisher escreve no tópico `/cmd_vel` para mover o robô.
+2. Um subscriber lê o tópico `/kobuki/laser/scan`, onde o laser publica os dados dele.
+3. Conforme as leituras do laser, o nó muda a velocidade enviada para `/cmd_vel` para desviar da parede.
+
+A lógica pedida é esta:
+
+1. Se a leitura do laser à frente do robô for maior que 1 metro, o robô segue em frente.
+2. Se a leitura à frente for menor que 1 metro, o robô vira à esquerda.
+3. Se a leitura do lado direito for menor que 1 metro, o robô vira à esquerda.
+4. Se a leitura do lado esquerdo for menor que 1 metro, o robô vira à direita.
 
 ## Serviços
-Os serviços permitem que você desenvolva uma funcionalidade específica para seu robô e depois a disponibilize para que qualquer pessoa possa chamá-la. Por exemplo, você poderia criar um serviço que faça seu robô se mover por um período específico de tempo e depois parar.
 
-Os serviços são um pouco mais complexos do que os tópicos, pois são estruturados em duas partes. De um lado, você tem o **Servidor de Serviço**, que fornece a funcionalidade para qualquer pessoa que queira usá-la (chamá-la). Do outro lado, você tem o **Cliente de Serviço**, que é aquele que faz a chamada/solicitação da funcionalidade do serviço.
+Um serviço oferece uma função do robô para qualquer nó chamar, por exemplo "mover o robô por alguns segundos e parar". Ele tem dois lados:
 
-O **servidor** de serviço cria um serviço para enviar uma mensagem de Response através desse um serviço.
+- O **servidor de serviço** oferece a função e devolve uma resposta (Response).
+- O **cliente de serviço** chama a função enviando um pedido (Request).
 
-O **cliente** de serviço, ao conectar-se a um servidor de serviço, envia uma menssagem de Resquest para o serviço conectado.
+O servidor precisa estar rodando antes de alguém chamar o serviço.
 
-O serviço deve estar em funcionamento antes que você possa chamá-lo. Portanto, certifique-se de ter iniciado o serviço antes de chamá-lo. 
+### Comandos para serviços
 
-Para visualizar a lista de serviços ativos digite o comando `rosservice list`.
+- `rosservice list` lista os serviços ativos.
+- `rosservice info /nome_do_serviço` mostra quatro informações:
+  - `Node`: o nó que oferece o serviço.
+  - `URI`: o endereço onde o serviço pode ser acessado.
+  - `Type`: o tipo de mensagem do serviço, no formato `pacote/NomeDoArquivo`, como nos tópicos.
+  - `Args`: os argumentos que o serviço aceita quando é chamado.
+- `rosservice call /nome_do_serviço` chama o serviço pelo terminal, o que ajuda muito nos testes. Depois do nome do serviço, aperte Tab duas vezes: o terminal completa a mensagem com os campos vazios (por exemplo `traj_name: ''`), e você preenche os valores entre as aspas.
 
-Para ter informações sobre um serviço digite `rosservice info /name_of_your_service`. Este comando retorna quatro dados:
-* Node: Indica o nó que fornece (criou) esse serviço.
-* URI: O URI onde o serviço pode ser acessado.
-* Type: Refere-se ao tipo de mensagem usada por este serviço. Tem a mesma estrutura que os tópicos. É sempre composto por pacote_onde_a_mensagem_do_serviço_é_definida / Nome_do_Arquivo_onde_a_mensagem_do_Serviço_é_definida.
-* Args: Aqui você pode encontrar os argumentos que este serviço aceita quando é chamado (valor, path, comando...). 
+### Exemplos de serviços
 
-Você pode chamar um serviço manualmente a partir do terminal. Isso é muito útil para testes e para ter uma ideia básica de como o serviço funciona: `rosservice call /the_service_name TAB+TAB`. Quando você pressiona [TAB]+[TAB] rapidamente, um elemento extra aparece (**"nome_mensagem: '' "**), coloque o valor da mensagem desejada a ser executada pelo serviço dentro das aspas simples.
+- [my_service_client_example_pkg](Pacotes/exemplos/my_service_client_example_pkg): um cliente que envia um Request ao serviço `/trajectory_by_name`. O servidor precisa estar rodando antes; inicie-o com `roslaunch trajectory_by_name start_service.launch`.
+- [move_arm](Pacotes/exemplos/move_arm): a launch file `my_robot_arm_demo.launch` inclui a `start_service.launch` do pacote `iri_wam_reproduce_trajectory`, que inicia o servidor do serviço `/execute_trajectory`. Depois ela roda o cliente `moveArm.py`, que envia um Request do tipo `ExecTraj` com o arquivo de trajetória que o braço do robô deve seguir.
+- [my_service_server_example_pkg](Pacotes/exemplos/my_service_server_example_pkg): um servidor de serviço chamado `/my_service`, que recebe um Request do tipo `Empty` e devolve um `EmptyResponse`. Para chamá-lo, rode `rosservice call /my_service "{}"` em outro terminal.
+- [move_around_server_pkg](Pacotes/exemplos/move_around_server_pkg): a launch file `start_bb8_move_in_circle_service_server.launch` inicia o servidor do serviço `/move_bb8_in_circle`, que recebe uma mensagem vazia e faz o robô andar em círculo publicando uma mensagem `Twist` em `/cmd_vel`. A launch file `call_bb8_move_in_circle_service_server.launch` inicia o cliente que chama esse serviço; rode-a depois que o servidor estiver no ar.
 
-[Veja nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_service_client_example_pkg) como enviar um Request de um serviço do tipo cliente através de uma mensagem de serviço. Para enviar a mensagem de serviço, o serviço deve estar em execução. Execute o serviço com o comando: `roslaunch trajectory_by_name start_service.launch`.
+### Mensagens de serviço
 
-[Esse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/move_arm) inicia o servidor de serviço "execute_trajectory", que é inicializado pela launch "start_service", que está no pacote "iri_wam_reproduce_trajectory". Ao iniciar o serviço "execute_trajectory", o arquivo python realiza uma conexão com "execute_trajectory" e inicia uma mensagem (Request) de serviço do tipo "ExecTraj", do pacote "iri_wam_reproduce_trajectory", para fazer o braço do robô se mover seguindo uma trajetória especificada em um arquivo, que é solicitado por esse Request do serviço "execute_trajectory".
+As mensagens de serviço ficam em arquivos `.srv`, na pasta `srv` do pacote. Para ver a estrutura de uma delas, use `rossrv show <pacote>/<NomeDaMensagem>`. O nome da mensagem aparece no campo `Type` do `rosservice info`. A figura mostra os dois comandos aplicados ao serviço `/trajectory_by_name`:
 
-[Veja nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_service_server_example_pkg) um **servidor de serviços** chamado "my_service" que recebe uma mensagem de serviço *Request* do tipo "Empty", e envia uma mensagem de serviço *Response* do tipo EmptyResponse. Para ver o Response do servidor de serviços, digite o comando `rosservice call /my_service "{}"` em outro terminal.
+![Saída de rosservice info e rossrv show](imagens/mensagem%20de%20um%20servi%C3%A7o.png)
 
-[Nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/move_around_server_pkg) a launch "start_bb8_move_in_circle_service_server" inicia um servidor de serviço chamado "move_bb8_in_circle", que aceita uma mensagem de serviço vazia e ativa o movimento circular do robo, através da mensagem "Twist" enviada para o tópico "cmd_vel". A launch "call_bb8_move_in_circle_service_server" inicia um cliente de serviço que chama o serviço "move_bb8_in_circle" iniciado pela launch "start_bb8_move_in_circle_service_server". Para o cliente de serviço rodar é necessário ter iniado o servidor de serviço.
+Uma mensagem de serviço tem duas partes, separadas por `---`:
 
+- O **Request**, acima da linha, com os dados que o cliente precisa enviar para o servidor fazer o trabalho. Na figura, é a string `traj_name`.
+- O **Response**, abaixo da linha, com o que o servidor devolve quando termina. Na figura, é o booleano `success` e a string `status_message`.
 
-### Mensagens de um serviço
-Arquivos de mensagem de serviço têm a extensão **.srv** e são definidos dentro de um diretório chamado **srv**.
+Ao compilar uma mensagem de serviço `TrajByName.srv`, o ROS gera três classes Python:
 
-Para explorar a estrutura de uma mensagem de serviço use o comando comando `rossrv show name_of_the_package/Name_of_Service_message`. Name_of_Service_message é o Nome do arquivo onde a mensagem do serviço é definida, mostrado pelo comando (`rosservice info /name_of_your_service`). Na imagens a baixo é mostrado o resutado dos dois comandos.
+1. `TrajByName`, a própria mensagem, usada para abrir a conexão com o servidor:
 
-![estrutura de uma mensagem de serviço](https://github.com/marcospontoexe/ROS/blob/main/imagens/mensagem%20de%20um%20servi%C3%A7o.png)
+   ```python
+   traj_by_name_service = rospy.ServiceProxy('/trajectory_by_name', TrajByName)
+   ```
 
-As mensagens de um serviço tem duas partes **Request** e **Response**. Na figura a cima, request contém uma string chamada "traj_name" e response é composta por um booleano chamado "success" e uma string chamada "status_message".
+2. `TrajByNameRequest`, usada pelo cliente para montar o pedido. O trecho abaixo vem do cliente do pacote [my_service_client_example_pkg](Pacotes/exemplos/my_service_client_example_pkg):
 
-Request é a parte da mensagem que significa quais variáveis você terá que passar para o Servidor de Serviço para que ele seja capaz de concluir sua tarefa.
+   ```python
+   # Cria um objeto do tipo TrajByNameRequest
+   traj_by_name_object = TrajByNameRequest()
+   # Preenche o campo traj_name com o nome da trajetória
+   traj_by_name_object.traj_name = "release_food"
+   # Envia o pedido pela conexão e guarda a resposta
+   result = traj_by_name_service(traj_by_name_object)
+   ```
 
-Response é a parte da mensagem de serviço que define como o seu serviço responderá após concluir sua funcionalidade. Se, por exemplo, ele retornará uma string com uma mensagem específica dizendo que tudo correu bem, ou se não retornará nada, etc...
+3. `TrajByNameResponse`, usada pelo servidor para devolver a resposta ao cliente quando o serviço termina.
 
-Sempre que uma mensagem de serviço é compilada, é retornado três objetos:
-1. A própria mensagem de serviço: É usado para criar uma conexão com o servidor de serviço, como demonstrado no exemplo anterior: ` traj_by_name_service = rospy.ServiceProxy('/trajectory_by_name', TrajByName)`.
-2. MyServiceMessageRequest: Este é o objeto usado para criar uma solicitação a ser enviada ao servidor. Portanto, este objeto é usado para enviar uma solicitação para o servidor de serviço, como demonstrado no exemplo anterior:
-    ```
-    # Create an object of type TrajByNameRequest
-    traj_by_name_object = TrajByNameRequest()
-    # Fill the variable traj_name of this object with the desired value
-    traj_by_name_object.traj_name = "release_food"
-    # Send through the connection the name of the trajectory to be executed by the robot
-    result = traj_by_name_service(traj_by_name_object)
-    ```
-3. MyServiceMessageResponse: Este é o objeto usado para enviar uma resposta do servidor de volta para o cliente, sempre que o serviço termina. 
+### Criar uma mensagem de serviço
 
-### Criando um mensagem de serviço
-Você pode colocar quantas variáveis precisar, de qualquer tipo suportado pelo ROS.
+Uma mensagem de serviço pode ter quantos campos você precisar, de qualquer tipo que o ROS aceite.
 
-1. Crie uma pasta **srv** dentro do seu pacote. Em seguida, dentro dessa pasta srv, crie um arquivo chamado **MyCustomServiceMessage.srv**. 
-2. Dentro de MyCustomServiceMessage.srv coloque suas variáveis de Request e Response, como no exemplo a baixo:
-      ```
-      int32 duration    # The time (in seconds) during which BB-8 will keep moving in circles
-      ---
-      bool success      # Did it achieve it?
-      ```
-3. Edite o arquivo "CMakeLists.txt".
-4. Edite o arquivo "package.xml".
+1. Crie a pasta `srv` dentro do pacote e, nela, o arquivo `MyCustomServiceMessage.srv`.
+2. Escreva os campos do Request acima de `---` e os do Response abaixo:
 
-#### Editando o arquivo CMakeLists.txt.
-Você terá que editar quatro funções dentro do arquivo CMakeLists.txt: 
+   ```text
+   int32 duration    # tempo, em segundos, que o BB-8 vai passar andando em círculo
+   ---
+   bool success      # deu certo?
+   ```
 
-1. **find_package()**: Todos os pacotes necessários para COMPILAR as mensagens de tópicos, serviços e ações vão aqui. Ele está apenas obtendo seus caminhos e não realmente importando-os para serem usados na compilação. Os mesmos pacotes que você escreve aqui irão para o package.xml, declarando-os como build_depend.
-      ```
-      find_package(catkin REQUIRED COMPONENTS
-      std_msgs
-      message_generation
-      )
-      ```
-2. **add_service_files()**: Esta função contém uma lista de todas as mensagens de serviço definidas neste pacote (definidas na pasta srv). Por exemplo:
-      ```
-      add_service_files(
-      FILES
-      MyCustomServiceMessage.srv
-      )
-      ```
-3. **generate_messages()**: Aqui é onde os pacotes necessários para a compilação das mensagens de serviço são importados.
-      ```
-      generate_messages(
-      DEPENDENCIES
-      std_msgs
-      )
-      ```  
-4. **catkin_package()**: Liste aqui todos os pacotes que serão necessários para quem executar algo do seu pacote. Todos os pacotes mencionados aqui devem estar no arquivo package.xml como <exec_depend>.
-      ```
-      catkin_package(
-      CATKIN_DEPENDS
-      rospy
-      )
-      ```
+3. Edite o `CMakeLists.txt`.
+4. Edite o `package.xml`.
+5. Compile.
 
-Depois de terminar de editar o arquivo, tera algo parecido com isso:
+**O `CMakeLists.txt`.** São as mesmas quatro funções da mensagem de tópico, com `add_service_files()` no lugar de `add_message_files()`:
 
-```
+1. `find_package()` só localiza os pacotes necessários para compilar as mensagens; ele não os importa para a compilação. Os mesmos pacotes entram no `package.xml` como `build_depend`.
+
+   ```cmake
+   find_package(catkin REQUIRED COMPONENTS
+     std_msgs
+     message_generation
+   )
+   ```
+
+2. `add_service_files()` lista as mensagens de serviço do pacote (as da pasta `srv`).
+
+   ```cmake
+   add_service_files(
+     FILES
+     MyCustomServiceMessage.srv
+   )
+   ```
+
+3. `generate_messages()` importa os pacotes usados na compilação das mensagens de serviço.
+
+   ```cmake
+   generate_messages(
+     DEPENDENCIES
+     std_msgs
+   )
+   ```
+
+4. `catkin_package()` lista os pacotes de que precisa quem for executar algo do seu pacote. Todos devem estar no `package.xml` como `exec_depend`.
+
+   ```cmake
+   catkin_package(
+     CATKIN_DEPENDS rospy
+   )
+   ```
+
+Com as quatro funções editadas, o arquivo fica parecido com este:
+
+```cmake
 cmake_minimum_required(VERSION 2.8.3)
 project(my_custom_srv_msg_pkg)
 
-## Here is where all the packages needed to COMPILE the messages of topics, services and actions go.
-## It's only getting its paths, and not really importing them to be used in the compilation.
-## It's only for further functions in CMakeLists.txt to be able to find those packages.
-## In package.xml you have to state them as build
+## Pacotes necessários para COMPILAR as mensagens de tópicos, serviços e ações.
+## Aqui eles só são localizados, para que as funções seguintes os encontrem.
+## No package.xml, declare-os como build_depend.
 find_package(catkin REQUIRED COMPONENTS
   std_msgs
   message_generation
 )
 
-## Generate services in the 'srv' folder
-## In this function will be all the action messages of this package ( in the action folder ) to be compiled.
-## You can state that it gets all the actions inside the action directory: DIRECTORY action
-## Or just the action messages stated explicitly: FILES my_custom_action.action
-## In your case you only need to do one of two things, as you wish.
+## Mensagens de serviço da pasta srv que serão compiladas.
 add_service_files(
   FILES
   MyCustomServiceMessage.srv
 )
 
-## Here is where the packages needed for the action messages compilation are imported.
+## Pacotes usados na compilação das mensagens.
 generate_messages(
   DEPENDENCIES
   std_msgs
 )
 
-## State here all the packages that will be needed by someone that executes something from your package.
-## All the packages stated here must be in the package.xml as exec_depend
+## Pacotes de que precisa quem executar algo deste pacote.
+## Todos devem estar no package.xml como exec_depend.
 catkin_package(
   CATKIN_DEPENDS rospy
 )
-
 
 include_directories(
   ${catkin_INCLUDE_DIRS}
 )
 ```
 
-#### Editando o arquivo package.xml
-Adicione todos os pacotes necessários para compilar as mensagens. Neste caso, você só precisa adicionar o **message_generation**. Você terá que importar esses pacotes como <build_depend>. Por outro lado, se você precisa de um pacote para a execução dos programas dentro do seu pacote, você terá que importar esses pacotes como <exec_depend>.
+**O `package.xml`.** Os pacotes necessários para compilar as mensagens entram como `build_depend`; os necessários para executar os programas do pacote entram como `exec_depend`. Neste caso, basta acrescentar três linhas:
 
-Neste caso, você só precisará adicionar estas 3 linhas ao seu arquivo package.xml:
+```xml
+<build_depend>message_generation</build_depend>
+<build_export_depend>message_runtime</build_export_depend>
+<exec_depend>message_runtime</exec_depend>
+```
 
-  ```
-  <build_depend>message_generation</build_depend>
-  <build_export_depend>message_runtime</build_export_depend>
-  <exec_depend>message_runtime</exec_depend>
-  ```
+**Compilar.** Rode `catkin_make --only-pkg-with-deps <nome_do_pacote>` na raiz do workspace e depois `source devel/setup.bash`. Para confirmar que a nova mensagem existe, rode `rossrv list | grep MyCustomServiceMessage`.
 
-Depois de terminar, compile (**`catkin_make --only-pkg-with-deps nome_do_pacote`**) seu pacote e faça o sourcement (**`source devel/setup.bash`**) das mensagens recém-geradas.
+O pacote [services_quiz](Pacotes/exemplos/services_quiz) usa uma mensagem desse tipo, a `BB8CustomServiceMessage.srv`. O Request tem dois campos, `float64 side` (o tamanho do lado do quadrado) e `int32 repetitions` (quantas vezes repetir o quadrado), e o Response tem um, `bool success`. A launch file `start_bb8_move_custom_service_server.launch` inicia o servidor `bb8_move_custom_service_server.py`, que oferece o serviço `/move_bb8_in_square_custom`. A launch file `call_bb8_move_in_square_custom_service_server.launch` inicia o cliente `bb8_move_custom_service_client.py`, que envia o Request e faz o robô andar em quadrado.
 
-Para verificar se você tem o novo serviço de mensagem no seu sistema, pronto para ser utilizado, digite o comando `rossrv list | grep MyCustomServiceMessage`.
+### Usar uma classe Python num servidor de serviço
 
-[Veja no pacote "services_quiz"](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/services_quiz) uma mensagem de serviço chamada de "BB8CustomServiceMessage.srv" que tem duas variáreis de Resqueste (float64 side, int32 repetitions), e uma variável de Response (bool success). A launche "start_bb8_move_custom_service_server.launch" inicia o serviço **/move_bb8_in_square_custom** através do servidor de serviço "bb8_move_custom_service_server.py". A launch "call_bb8_move_in_square_custom_service_server.launch" inicia o cliente de serviço "bb8_move_custom_service_client.py", que envia a mensagens de Requet para o servidor, fazendo o robo executar um movimento quadrado.
+Um servidor de serviço pode usar uma classe definida em outro arquivo. No pacote [poo](Pacotes/exemplos/poo), a classe `MoveBB8`, do arquivo `bb8_move_circle_class.py`, faz o robô BB-8 andar em círculo. O servidor `bb8_move_circle_service_server.py` importa essa classe e oferece o serviço `/move_bb8_in_circle`, que usa a mensagem `ServiceMessage.srv` (Request `int32 duration`, Response `bool success`). Quando alguém chama o serviço, o servidor cria um objeto `MoveBB8` e faz o robô andar em círculo pelo tempo recebido no campo `duration` do Request.
+
+```python
+#! /usr/bin/env python
+
+import rospy
+from std_srvs.srv import Empty, EmptyResponse
+from poo.srv import ServiceMessage, ServiceMessageResponse   
+from bb8_move_circle_class import MoveBB8
+
+def my_callback(request):
+    rospy.loginfo("The Service move_bb8_in_circle has been called")
+    movebb8_object = MoveBB8()
+    movebb8_object.move_bb8(request.duration)
+    rospy.loginfo("Finished service move_bb8_in_circle")
+    response = ServiceMessageResponse()
+    response.success = True
+    return response
+
+rospy.init_node('service_move_bb8_in_circle_server') 
+my_service = rospy.Service('/move_bb8_in_circle', ServiceMessage , my_callback)
+rospy.loginfo("Service /move_bb8_in_circle Ready")
+rospy.spin() # keep the service open.
+```
+
+Para testar, rode `rosservice call /move_bb8_in_circle`, aperte Tab duas vezes e preencha o campo `duration`. Para saber mais sobre orientação a objetos em Python, veja o meu repositório [POO (Object-Oriented Programming) no Python](https://github.com/marcospontoexe/Python/blob/main/README.md).
 
 ## Ações
-O ROS também fornece ações. As ações são semelhantes aos serviços, no sentido de que também permitem que você codifique uma funcionalidade para o seu robô e, em seguida, a disponibilize para que qualquer pessoa possa chamá-la. A principal diferença entre ações e serviços é que, ao chamar um serviço, o robô precisa esperar até que o serviço tenha terminado antes de fazer algo mais. Por outro lado, ao chamar uma ação, o seu robô ainda pode continuar fazendo outra coisa enquanto executa a ação.
 
-Há outras diferenças, como uma ação permitindo que você forneça feedback enquanto a ação está sendo realizada.
+Uma ação, como um serviço, oferece uma função do robô para outros nós chamarem. A diferença é que quem chama um serviço fica parado até ele terminar, enquanto quem chama uma ação pode continuar fazendo outras coisas durante a execução. Além disso, a ação manda notícias do andamento, o feedback, enquanto roda.
 
-O nó que **fornece a funcionalidade** precisa conter um **servidor de ações**. O servidor de ações permite que outros nós chamem essa funcionalidade de ação.
+- O nó que oferece a função tem um **servidor de ação**.
+- O nó que chama a função tem um **cliente de ação**, que se conecta ao servidor de ação do outro nó.
 
-O nó que **chama a funcionalidade** precisa conter um **cliente de ações**. O cliente de ações permite que um nó se conecte ao servidor de ações de outro nó.
+Para descobrir as ações disponíveis num robô, rode `rostopic list`. Cada servidor de ação aparece como cinco tópicos com o mesmo prefixo, terminados em `cancel`, `feedback`, `goal`, `result` e `status`. São esses os tópicos usados para conversar com o servidor de ação.
 
-Para descobrir quais ações estão disponíveis em um robô, executar `rostopic list`. O comando retornara 5 tópicos com o mesmo nome base, cada um com os **sub-tópicos cancel, feedback, goal, result e status**. São as mensagens usadas para se **comunicar com o Servidor de Ações**.
+### Mensagens de ação
 
-Chamar um servidor de ações significa enviar uma mensagem para ele. Da mesma forma que acontece com tópicos e serviços, tudo funciona passando mensagens:
-* A **mensagem de um tópico** é composta por uma única parte: a informação que o tópico fornece.
-* A **mensagem de um serviço** possui duas partes: a solicitação (Request) e a resposta (Response).
-* A **mensagem de um servidor** de ações é dividida em três partes: o objetivo (goal), o resultado (result) e o feedback. E cada parte pode conter mais de uma variável.
+Chamar uma ação é enviar uma mensagem ao servidor de ação, e a mensagem de ação tem três partes:
 
-A imagem a baixo mostra um exemplo de uma mensagem de um servidor de ações, composta por três partes.
+- **goal**: o pedido, com o que o servidor deve fazer.
+- **result**: o que o servidor devolve quando termina.
+- **feedback**: as notícias que o servidor manda de tempos em tempos enquanto trabalha. Como chamar uma ação não trava o programa de quem chamou, é pelo feedback que ele acompanha o andamento.
 
-![mensagems de servidor de ações](https://github.com/marcospontoexe/ROS/blob/main/imagens/mensagens%20action.png)
+Cada parte pode ter mais de um campo. A figura mostra a mensagem de ação de um drone que tira fotos:
 
-**goal**: Consiste em uma variável chamada "nseconds" do tipo Int32. O tipo Int32 é um tipo de mensagem padrão do ROS, portanto, pode ser encontrado no pacote std_msgs. Por ser um pacote padrão do ROS, não é necessário indicar o pacote onde Int32 pode ser encontrado.
+![Mensagem de ação com goal, result e feedback](imagens/mensagens%20action.png)
 
-**result**: Consiste em uma variável chamada "allPictures", que é um array do tipo CompressedImage[], encontrado no pacote "sensor_msgs".
+- O goal tem o campo `nseconds`, do tipo `int32`: por quantos segundos o drone deve tirar fotos. Como `int32` é um tipo básico do ROS, não é preciso dizer de qual pacote ele vem.
+- O result tem o campo `allPictures`, uma lista (`[]`) de mensagens `CompressedImage` do pacote `sensor_msgs`, com todas as fotos tiradas.
+- O feedback tem o campo `lastImage`, uma única `CompressedImage`, com a última foto tirada.
 
-**feedback**: Consiste em uma variável chamada "lastImage" do tipo CompressedImage[], encontrado no pacote "sensor_msgs".
+As mensagens de ação ficam na pasta `action` do pacote, em arquivos `.action`. Para um arquivo chamado `Ardrone.action`, o código Python usa o tipo `ArdroneAction` para a ação e `ArdroneGoal()` para montar o goal.
 
-Todas as mensagens de ação utilizadas são definidas no **diretório action** do pacote correspondente.
+### Chamar uma ação
 
-Devido ao fato de que chamar um servidor de ações não interrompe sua thread, os servidores de ações fornecem uma mensagem chamada **feedback**. O feedback é uma mensagem que o servidor de ações gera de tempos em tempos para indicar como está progredindo a ação (informando ao chamador o status da ação solicitada). Essa mensagem é **gerada enquanto a ação está em andamento**.
+O pacote [my_action_client_example_pkg](Pacotes/exemplos/my_action_client_example_pkg) tem um cliente de ação que chama o servidor `/ardrone_action_server` e faz o drone tirar fotos por 10 segundos. Antes de rodar o cliente, deixe o servidor rodando com `roslaunch ardrone_as action_server.launch`.
 
-[Veja como chamar uma ação](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_action_client_example_pkg) com esse cliente de ação que chama o `ardrone_action_server` e o faz tirar fotos por 10 segundos. É preciso ter o `roslaunch ardrone_as action_server.launch` em execução. Se o arquivo de mensagem de ação se chamasse **Ardrone.action**, então o tipo de mensagem de ação que você deve especificar é **ArdroneAction**, e o tipo de mensagem **goal** que você deve especificar é **ArdroneGoal()**.
+### Acompanhar a ação sem bloquear o programa
 
-### Como realizar outras tarefas enquanto a Ação está em progresso
-Os objetos **SimpleActionClient** têm duas funções que podem ser usadas para saber se a ação que está sendo realizada foi concluída e como:
-1. **wait_for_result():** Esta função é bastante simples. Quando chamada, ela espera até que a ação seja concluída e retorna um valor verdadeiro. Como você pode ver, ela é inútil se você deseja realizar outras tarefas em paralelo, porque o programa ficará parado até que a ação seja concluída.
-2. **get_state():** Esta função é muito mais interessante. Quando chamada, ela retorna um inteiro que indica em qual estado está a ação à qual o objeto SimpleActionClient está conectado.
+O cliente de ação em Python é um objeto `SimpleActionClient`, que tem duas funções para saber se a ação terminou e como:
+
+1. `wait_for_result()` espera a ação terminar e então retorna `True`. Enquanto espera, o programa fica parado, então ela não serve quando você quer fazer outras coisas ao mesmo tempo.
+2. `get_state()` retorna na hora um número inteiro com o estado da ação:
+
+   ```text
+   0 ==> PENDING
+   1 ==> ACTIVE
+   2 ==> PREEMPTED
+   3 ==> SUCCEEDED
+   4 ==> ABORTED
+   5 ==> REJECTED
+   6 ==> PREEMPTING
+   7 ==> RECALLING
+   8 ==> RECALLED
+   9 ==> LOST
+   ```
+
+Com `get_state()`, você escreve um laço `while` que confere o estado a cada volta (ainda rodando, terminou com sucesso, foi abortada...) e faz outras tarefas enquanto a ação não termina.
+
+Exemplos (todos precisam do servidor rodando, com `roslaunch ardrone_as action_server.launch`):
+
+- [my_action_client_getstate_pkg](Pacotes/exemplos/my_action_client_getstate_pkg) tem dois nós. O `example_with_waitforresult_action_client_node` espera a ação terminar antes de seguir; o `example_no_waitforresult_action_client_node` continua trabalhando enquanto a ação roda.
+- [client_action_move_drone_around_pkg](Pacotes/exemplos/client_action_move_drone_around_pkg) chama o servidor de ação para tirar fotos e, enquanto as fotos são tiradas, faz o drone andar em círculo. Quando sai a última foto, isto é, quando o servidor de ação termina, o drone para. O movimento é feito num laço que envia os comandos de velocidade e, a cada volta, confere com `get_state()` se a ação acabou.
+
+### Cancelar um goal
+
+Dá para cancelar um goal antes de o servidor de ação terminá-lo. Em inglês, isso se chama *preempting a goal*. O cliente cancela com:
+
+```python
+client.cancel_goal()
 ```
-  0 ==> PENDING
-  1 ==> ACTIVE
-  2 ==> PREEMPTED
-  3 ==> SUCCEEDED
-  4 ==> ABORTED
-  5 ==> REJECTED
-  6 ==> PREEMPTING
-  7 ==> RECALLING
-  8 ==> RECALLED
-  9 ==> LOST
-```
 
-Isso permite que você crie um laço `while` que verifica se o valor retornado por `get_state()` indica sucesso, ainda está processando, foi chamado novamente, foi abortado, etc. Isso permite que você verifique o status do objetivo da ação, enquanto ainda é capaz de realizar outras tarefas nesse ínterim.
+No pacote [cancel_action_pkg](Pacotes/exemplos/cancel_action_pkg), o programa envia um goal, espera duas voltas do laço e cancela. O servidor encerra o goal, e `get_state()` passa a retornar 2, que na tabela acima é `PREEMPTED`. O código do exemplo chama esse valor de `DONE`, nome que vem da classe `SimpleGoalState` do actionlib.
 
-[Veja nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_action_client_getstate_pkg) um nó chamado "example_with_waitforresult_action_client_node" que espera a ação terminar para fazer algo, e um nó chamado "example_no_waitforresult_action_client_node" que faz algo enquanto a ação ainda está sendo executada. Para executar esses nós, o cliente servidor deve estar rodando (roslaunch ardrone_as action_server.launch).
+O ROS tem um problema conhecido com ações: quando a conexão cai, o servidor mostra o aviso abaixo. Isso costuma acontecer ao cancelar um goal ou ao encerrar um programa que tenha um cliente de ação, e o aviso não afeta o funcionamento.
 
-[Veja nesse pacote criado (client_action_move_drone_around_pkg)](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/client_action_move_drone_around_pkg), um cliente de ações que faz o quadricóptero se mover em circulo enquanto o servidor de ações foi chamado (para tirar fotos enquanto o robô está se movendo), parando o movimento do quadricóptero quando a última foto for tirada (o servidor de ações tiver terminado). Você deve enviar comandos de movimento enquanto espera até que o resultado seja recebido, criando um loop que envia comandos ao mesmo tempo em que verifica a conclusão. Para poder enviar comandos enquanto a ação está em andamento, você precisa usar a função **get_state()** da **SimpleActionClient**. Para executar esse cliente o servidor deve estar rodando (`roslaunch ardrone_as action_server.launch`).
-
-### Antecipando um objetivo (Preempting a goal)
-Acontece que você pode cancelar um objetivo previamente enviado para um servidor de ações antes de sua conclusão.
-Cancelar um objetivo enquanto ele está sendo executado é chamado de antecipar um objetivo.
-
-Para antecipar um objetivo, você envia o **cancel_goal** para o servidor através da conexão do cliente: `client.cancel_goal()`.
-
-[Veja nesse exenplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/cancel_action_pkg) um programa que conta até 2 e, em seguida, cancela o objetivo. Isso aciona o servidor para finalizar o objetivo e, portanto, a função `get_state()` retorna o valor DONE (2).
-
-Existe um problema conhecido no ROS com Ações. Ele emite um aviso quando a conexão é interrompida. Isso geralmente ocorre ao cancelar um objetivo ou ao encerrar um programa que contenha um objeto cliente. O aviso é emitido no lado do servidor, porém não causa nenhum efeito no programa:
-
-```
-[WARN] Inbound TCP/IP connection failed: connection from sender 
-terminated before handshake header received. 0 bytes were received. 
+```text
+[WARN] Inbound TCP/IP connection failed: connection from sender
+terminated before handshake header received. 0 bytes were received.
 Please check sender for additional details.
 ```
 
-### Como funciona a comunicação entre cliente e servidor?
-Uma mensagem de ação possui três partes:
-1. O objetivo (goal)
-2. O resultado (result)
-3. O feedback
+### Comunicação entre cliente e servidor de ação
 
-Cada um corresponde a um tópico e a um tipo de mensagem. Veja a baixo o diagrama de comunicação ActionClient+ActionServer;
+Cada parte da mensagem de ação (goal, result e feedback) trafega num tópico próprio. A figura mostra os cinco tópicos entre o cliente de ação (à esquerda) e o servidor de ação (à direita). As setas indicam quem publica: o cliente publica em `goal` e `cancel`; o servidor publica em `status`, `result` e `feedback`.
 
-![Diagrama de comunicação entre cliente e servidor actions](https://github.com/marcospontoexe/ROS/blob/main/imagens/action%20comunications.png)
+![Tópicos entre o cliente e o servidor de ação](imagens/action%20comunications.png)
 
-Portanto, sempre que um servidor de ação é chamado, a sequência de etapas é a seguinte:
+Quando um cliente chama um servidor de ação, acontece o seguinte:
 
-* Quando um cliente de ação chama um servidor de ação de um nó, o que realmente acontece é que o cliente de ação envia para o servidor de ação o **goal** (objetivo) solicitado através do tópico `/server_action_name/goal`.
-* Quando o servidor de ação começa a executar o objetivo, ele envia ao cliente de ação o **feedback** através do tópico `/server_action_name/feedback`.
-* Finalmente, quando o servidor de ação termina o objetivo, ele envia ao cliente de ação o **result** (resultado) através do tópico `/server_action_name/result`.
+1. O cliente envia o goal ao servidor pelo tópico `/<nome_do_servidor>/goal`.
+2. Enquanto executa o goal, o servidor envia o feedback ao cliente pelo tópico `/<nome_do_servidor>/feedback`.
+3. Quando termina, o servidor envia o result ao cliente pelo tópico `/<nome_do_servidor>/result`.
 
-Devido à forma como as ações funcionam, na verdade, você pode chamar diretamente o servidor de ação publicando nos tópicos (emulando, assim, o que o cliente de ação em Python está fazendo).
+Como tudo passa por tópicos, você também pode chamar um servidor de ação publicando direto no tópico `goal`, imitando o que o cliente em Python faz.
 
-### Axclient
-Até agora, você aprendeu a enviar mensagens para um servidor de ação usando esses dois métodos:
-1. Publicando diretamente no tópico `/goal` do servidor de ação.
-2. Enviando a meta usando código Python.
+### axclient
 
-Mas deixe-me dizer que ainda há um método que você pode usar para enviar metas a um servidor de ação, que é muito mais fácil e rápido do que os dois métodos que você aprendeu, o `axclient`.
+Além de publicar no tópico `goal` ou enviar o goal por código Python, há um terceiro jeito, mais rápido: o `axclient`, uma interface gráfica do pacote `actionlib_tools` para enviar goals a um servidor de ação e ver o feedback e o result. Para abri-lo:
 
-O `axclient` é basicamente uma ferramenta de interface gráfica (GUI) fornecida pelo pacote actionlib, que permite interagir com um servidor de ação de maneira muito fácil e visual. Para iniciar o `axclient` é o comando: `rosrun actionlib_tools axclient.py /<name_of_action_server>`.
- 
-### O Servidor de ações
-[Veja nesse pacote (my_action_server_example_pkg)](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_action_server_example_pkg), um Servidor de Ação que será chamado "fibonacci_as", que usará a mensagem de Ação FibonacciAction, e que terá uma função de callback chamada "goal_callback", que será ativada cada vez que um novo **goal** (objetivo) for enviado ao Servidor de Ação. Para enviar uma mensagem de Goal para o servidor, use `rostopic pub /fibonacci_as/goal actionlib_tutorials/FibonacciActionGoal [TAB][TAB]`, ou pelo GUI **axclient** `rosrun actionlib_tools axclient.py /fibonacci_as`.
-
-[Nesse outro servidor de ações (action_server_drone_square_pkg)](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/action_server_drone_square_pkg), a mensagem **Goal** especifica o tempo em que o drone andará em linha reta, fazendo um movimento quadrado. O **feedback** deve publicar o lado atual (como um número) em que o robô está enquanto faz o quadrado. O **Result** deve publicar o número total de segundos que o drone levou para fazer o quadrado.
-
-### Criando mensagem de ações
-É sempre recomendável que você use as mensagens de ação já fornecidas pelo ROS. Estas podem ser encontradas nos seguintes pacotes do ROS:
-* actionlib.
-  * Test.action
-  * TestRequest.action
-  * TwoInts.action
-* actionlib_tutorials
-  * Fibonacci.action
-  * Averaging.action
-
-No entanto, pode acontecer de você precisar criar seu próprio tipo. Para criar sua própria mensagem de ação personalizada, você deve:
-1. Criar um diretório chamado **action** dentro do seu pacote.
-2. Criar um arquivo com a extensão **.action** dentro do diretório action. O arquivo **.action** deve conter três partes, cada parte separada por três hífens, como no exemplo a baixo:
-```
-#goal
-package_where_message_is/message_type goal_var_name
----
-#result
-package_where_message_is/message_type result_var_name
----
-#feedback
-package_where_message_is/message_type feedback_var_name
+```bash
+rosrun actionlib_tools axclient.py /<nome_do_servidor_de_ação>
 ```
 
-Se você não precisar de uma parte da mensagem (por exemplo, não precisar fornecer feedback), então você pode deixar essa parte vazia. Mas você deve sempre especificar os separadores de hífens.
+### Servidor de ação
 
-3. Modifique o arquivo **CMakeLists.txt**.
-4. Modifique o arquivo **package.xml**.
-5. Compilar: `catkin_make --only-pkg-with-deps nome_do_pacote` e `source devel/setup.bash`.
+- [my_action_server_example_pkg](Pacotes/exemplos/my_action_server_example_pkg) cria o servidor de ação `fibonacci_as`, que usa a mensagem `FibonacciAction`. A função `goal_callback` é chamada a cada goal recebido. Para enviar um goal, use `rostopic pub /fibonacci_as/goal actionlib_tutorials/FibonacciActionGoal` seguido de Tab duas vezes, ou o axclient: `rosrun actionlib_tools axclient.py /fibonacci_as`.
+- [action_server_drone_square_pkg](Pacotes/exemplos/action_server_drone_square_pkg) cria o servidor de ação `move_drone_square_as`, que faz o drone desenhar um quadrado. O goal diz por quanto tempo o drone anda em linha reta em cada lado; o feedback publica o número do lado em que o drone está; o result publica quantos segundos ele levou para fechar o quadrado.
 
-#### Modificando o arquivo CMakeLists.txt
-Você terá que editar quatro funções dentro do CMakeLists.txt; **find_package()**, **add_action_files()**, **generate_messages()** e **catkin_package()**
+### Criar uma mensagem de ação
 
-1. **find_package()**: Todos os pacotes necessários para COMPILAR as mensagens de tópicos, serviços e ações devem ser listados aqui. No arquivo package.xml, você precisa declará-los como "built".
+Antes de criar uma mensagem de ação, veja se uma das que o ROS já traz serve:
+
+- No pacote `actionlib`: `Test.action`, `TestRequest.action` e `TwoInts.action`.
+- No pacote `actionlib_tutorials`: `Fibonacci.action` e `Averaging.action`.
+
+Se nenhuma servir, crie a sua:
+
+1. Crie a pasta `action` dentro do pacote.
+2. Crie nela um arquivo `.action` com as três partes, nesta ordem, separadas por três hífens:
+
+   ```text
+   #goal
+   pacote_da_mensagem/tipo_da_mensagem nome_do_campo_do_goal
+   ---
+   #result
+   pacote_da_mensagem/tipo_da_mensagem nome_do_campo_do_result
+   ---
+   #feedback
+   pacote_da_mensagem/tipo_da_mensagem nome_do_campo_do_feedback
+   ```
+
+   Se você não precisar de uma das partes (por exemplo, do feedback), deixe-a vazia, mas mantenha os separadores `---`.
+
+3. Edite o `CMakeLists.txt`.
+4. Edite o `package.xml`.
+5. Compile.
+
+**O `CMakeLists.txt`.** São quatro funções: `find_package()`, `add_action_files()`, `generate_messages()` e `catkin_package()`.
+
+1. `find_package()` lista os pacotes necessários para compilar as mensagens. No `package.xml`, eles entram como `build_depend`. Mensagens de ação sempre precisam do `actionlib_msgs`.
+
+   ```cmake
+   find_package(catkin REQUIRED COMPONENTS
+     std_msgs
+     # seus outros pacotes entram aqui
+     actionlib_msgs
+   )
+   ```
+
+2. `add_action_files()` lista, abaixo de `FILES`, as mensagens de ação da pasta `action` que serão compiladas.
+
+   ```cmake
+   add_action_files(
+     FILES
+     Name.action
+   )
+   ```
+
+3. `generate_messages()` importa os pacotes usados na compilação das mensagens de ação. Repita os pacotes do `find_package()`.
+
+   ```cmake
+   generate_messages(
+     DEPENDENCIES
+     std_msgs
+     # seus outros pacotes entram aqui
+     actionlib_msgs
+   )
+   ```
+
+4. `catkin_package()` lista os pacotes de que precisa quem for executar algo do seu pacote. Todos devem estar no `package.xml` como `exec_depend`.
+
+   ```cmake
+   catkin_package(
+     CATKIN_DEPENDS
+     rospy
+     # as dependências de execução do seu pacote entram aqui
+   )
+   ```
+
+**O `package.xml`.**
+
+1. Mensagens de ação sempre precisam do `actionlib_msgs` como dependência de compilação:
+
+   ```xml
+   <build_depend>actionlib_msgs</build_depend>
+   ```
+
+2. Se algum campo do `.action` usa uma mensagem de fora do `std_msgs`, como `nav_msgs/Odometry`, acrescente o pacote dela como dependência de compilação:
+
+   ```xml
+   <build_depend>nav_msgs</build_depend>
+   ```
+
+3. Os pacotes de que os programas do seu pacote precisam para rodar entram como dependência de execução. Não esqueça o `actionlib` e, em Python, o `rospy`:
+
+   ```xml
+   <build_export_depend>nav_msgs</build_export_depend>
+   <exec_depend>nav_msgs</exec_depend>
+
+   <build_export_depend>actionlib</build_export_depend>
+   <exec_depend>actionlib</exec_depend>
+
+   <build_export_depend>rospy</build_export_depend>
+   <exec_depend>rospy</exec_depend>
+   ```
+
+**Compilar.** Rode `catkin_make --only-pkg-with-deps <nome_do_pacote>` na raiz do workspace e depois `source devel/setup.bash`.
+
+O pacote [actions_quiz](Pacotes/exemplos/actions_quiz) cria a mensagem `CustomActionMsg.action` e o servidor de ação `/action_custom_msg_as`. O goal é uma string, `TAKEOFF` ou `LAND`: com `TAKEOFF` o drone decola, publicando no tópico `/drone/takeoff`, e com `LAND` ele pousa, publicando em `/drone/land`. Como feedback, o servidor publica uma vez por segundo qual das duas ações está em andamento. O result é vazio.
+
+## Ferramentas de depuração
+
+### Logs
+
+O jeito mais simples de depurar é usar `print`, mas os logs do ROS fazem mais: além de mostrar a mensagem na tela, eles a guardam no ROS, onde dá para filtrar e ordenar as mensagens depois.
+
+Todo sistema de log tem níveis de severidade, como mostra a figura:
+
+![Níveis de log](imagens/log.png)
+
+O ROS tem cinco níveis: `DEBUG`, `INFO`, `WARN`, `ERROR` e `FATAL`. Escolher um nível mostra as mensagens dele e dos níveis mais graves. Com o nível `ERROR`, por exemplo, aparecem as mensagens de `ERROR` e de `FATAL`; com `WARN`, aparecem `WARN`, `ERROR` e `FATAL`.
+
+O tópico `/rosout` reúne os logs de todos os nós. Para ler:
+
+```bash
+rostopic echo /rosout
 ```
-find_package(catkin REQUIRED COMPONENTS
-  std_msgs 
-  # your packages are listed here
-  actionlib_msgs
-)
+
+No pacote [my_log_print_example](Pacotes/exemplos/my_log_print_example), o nó `log_demo` é iniciado com `rospy.init_node('log_demo', log_level=rospy.DEBUG)`, o nível menos grave, que mostra todas as mensagens, e publica uma mensagem de cada nível a cada 2 segundos. Os valores aceitos em `log_level` são `rospy.DEBUG`, `rospy.INFO`, `rospy.WARN`, `rospy.ERROR` e `rospy.FATAL`.
+
+### rqt_console
+
+Com dez nós rodando, cada um publicando imagens, leituras do laser, ações, serviços e mensagens de depuração, achar o log que interessa no terminal fica difícil. O `rqt_console` mostra os logs numa janela, com filtros. Abra-o pelo terminal:
+
+```bash
+rqt_console
 ```
 
-2. **add_action_files()**: Esta função conterá todas as mensagens de ação deste pacote (que estão armazenadas na pasta action) que precisam ser compiladas. Coloque-as abaixo da tag FILES.
-```
-add_action_files(
-      FILES
-      Name.action
-)
-```
+A janela tem três painéis:
 
-3. **generate_messages()**: Os pacotes necessários para a compilação das mensagens de ação são importados aqui. Escreva o mesmo aqui como você escreveu no find_package.
-```
-generate_messages(
-   DEPENDENCIES
-   std_msgs 
-   # Your packages go here
-   actionlib_msgs
- )
-```
+![Janela do rqt_console](imagens/rqt%20console.jpg)
 
-4. **catkin_package()**: Aqui estão todos os pacotes que serão necessários para alguém que execute algo do seu pacote. Todos os pacotes listados aqui devem estar no arquivo **package.xml** como `<exec_depend>`:
-```
-catkin_package(
-      CATKIN_DEPENDS
-      rospy
-      # Your package dependencies go here
-)
+1. O primeiro mostra os logs, com a mensagem, a severidade, o nó que a gerou e outros dados.
+2. O segundo filtra as mensagens do primeiro painel, escondendo as que atendem a um critério: nó, severidade ou uma palavra no texto. Para criar um filtro, clique no sinal de mais e escolha o tipo.
+3. O terceiro destaca algumas mensagens sem esconder as outras.
+
+A engrenagem branca no canto superior direito define quantas mensagens a janela guarda. Mantenha esse número baixo para não pesar no sistema.
+
+### rqt_plot
+
+O `rqt_plot` desenha gráficos em tempo real com os dados dos tópicos. Ele ajuda a conferir, por exemplo, se a inclinação e a velocidade do robô estão certas, se o torque numa junta do braço passou do normal ou se o laser está com leituras estranhas. O comando é:
+
+```bash
+rqt_plot
 ```
 
-#### Modificando o arquivo package.xml
-Adicione todos os pacotes necessários para compilar as mensagens.
+![Janela do rqt_plot](imagens/rqt_plot.jpg)
 
-1. Se, por exemplo, uma das variáveis no arquivo .action utiliza uma mensagem definida fora do pacote std_msgs, digamos "nav_msgs/Odometry", você precisará importá-la. Para fazer isso, você teria que adicionar o pacote nav_msgs como `<build_depend>`, adicionando a seguinte linha:
-`<build_depend>nav_msgs</build_depend>`
+No campo de tópico, no canto superior esquerdo, digite o caminho até o dado que você quer plotar e aperte o sinal de mais. O dado precisa ser numérico. Cada sinal de mais acrescenta outro gráfico.
 
-2. Por outro lado, se você precisa de um pacote para a execução dos programas dentro do seu pacote, você terá que importar esses pacotes como `<exec_depend>`, adicionando a seguinte linha: **(Não esqueça de adicionar o pacote "actionlib")**
-```
-<build_export_depend>nav_msgs</build_export_depend>
-<exec_depend>nav_msgs</exec_depend>
+Para descobrir o caminho, veja a estrutura da mensagem: `rostopic info` mostra o tipo de mensagem do tópico, e `rosmsg show` mostra os campos desse tipo. O tópico `/joint_states`, com as juntas do robô, tem esta estrutura:
 
-<build_export_depend>actionlib</build_export_depend>
-<exec_depend>actionlib</exec_depend>
-```
-
-3. Ao compilar mensagens de ação personalizadas, é obrigatório adicionar actionlib_msgs como dependência de compilação (`build_dependency`): `<build_depend>actionlib_msgs</build_depend>`
-
-4. Ao usar Python, é obrigatório adicionar rospy como dependência de execução (`run_dependency`): 
-```
-<build_export_depend>rospy</build_export_depend>
-<exec_depend>rospy</exec_depend>
+```text
+std_msgs/Header header
+string[] name
+float64[] position
+float64[] velocity
+float64[] effort
 ```
 
-5. Por fim, quando tudo estiver configurado corretamente, você só precisa compilar: `catkin_make --only-pkg-with-deps nome_do_pacote` e `source devel/setup.bash`.
+Para plotar a velocidade da primeira junta, digite `/joint_states/velocity[0]`.
 
-[Veja nesse servidor de ações (actions_quiz)](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/actions_quiz) uma mensagem chamada "CustomActionMsg.action" que pode receber **TAKEOFF** ou **LAND** como mensagem de **Goal**, para fazer o drone levantar voo atraves do tópico "/drone/takeoff", ou posar atraves do tópico "/drone/land". Como **feedback**, ele publica uma vez por segundo qual ação está acontecendo (TAKEOFF ou LAND). Quando a ação terminar, o resultado não retornará nada.
+### rqt_graph
 
-# NAVEGAÇÃO
+O `rqt_graph` desenha os nós em execução ligados pelos tópicos que eles usam. Ele responde perguntas como "meu nó está ligado ao tópico certo?" ou "por que não chega nada neste tópico?". Conexões que não são tópicos, como os serviços, não aparecem no gráfico. Abra-o com:
 
-## Criando um mapa do zero
-1. Inicie o nó "**slam_gmapping**", do pacote "gmapping", com o comando `roslaunch turtlebot_navigation_gazebo gmapping_demo.launch`.
-2. Em outro terminal abra o **RViz** (`rosrun rviz rviz`).
-3. Adicione um LaserScan: No RViz clique em **Add** e escolha **LaserScan**, da pasta rviz, nas propriedades de exibição do Laser Scan, insira o nome do tópico onde o laser está publicando seus dados (por exemplo: **/kobuki/laser/scan**).
-4. Em Global Options (Opções Globais), mude a opção **Fixed Frame** (Quadro Fixo) para **map**.
-5. Para ver o robô no Rviz, você pode adicionar também um **RobotModel**, Isso mostrará a situação atual do robô na tela. Você também pode tentar exibir todos os quadros de referência do robô adicionando ao Rviz as exibições **TF** (Transform Topics).
+```bash
+rqt_graph
+```
 
-O "mapa" do laser que é construído desaparecerá com o tempo, porque o Rviz só pode armazenar em buffer um número finito de varreduras a laser.
+![Janela do rqt_graph](imagens/rqt_graph.jpg)
 
-6. Clique no botão Add e adicione o **Map**.
-7. Nas propriedades do Map, defina o tópico como **/map**.
-8. **Salvando** as configurações do rviz: Vá para o canto superior esquerdo da tela do RViz e abra o menu Arquivo, selecione a opção **Save Config As**. Agora você poderá carregar sua configuração salva a qualquer momento selecionando a opção **Open Config** no menu Arquivo.
+Dois controles importam:
 
-9. Abro o **TeleOp** para navegar com o robô e fazer a leitura do ambiente: `roslaunch turtlebot_teleop keyboard_teleop.launch`.
+1. O botão de atualizar, que você aperta sempre que os nós em execução mudam.
+2. As caixas de filtro ao lado dele. A primeira escolhe entre mostrar só os nós ou os nós com os tópicos; a segunda filtra pelo nome dos nós.
 
-### Criando um arquivo launch para o nó slam_gmapping
-Este pacote contém um wrapper ROS para o Gmapping da OpenSlam. O pacote gmapping oferece SLAM (Simultaneous Localization and Mapping) baseado em laser como um nó ROS chamado slam_gmapping. Usando o slam_gmapping, você pode criar um mapa de grade de ocupação 2D a partir de dados de laser e pose (odometria) coletados por um robô móvel.
+### rosbag
 
-* Subscribes to (name/type):
-    * `/scan` sensor_msgs/LaserScan : Dados do laser scanner.
-    * `/tf`: Odometria do robô.
-      
-* Publishes to (name/type):
-    * `/tf`/tf/tfMessage: posição relatica no mapa.
-      
-* services:
-      *`~dynamic_map` : retorna o mapa.
+O `rosbag` grava num arquivo `.bag` as mensagens que passam pelos tópicos e depois as reproduz, como se o robô estivesse publicando de novo.
 
-Este nó é altamente configurável e possui muitos parâmetros que podem ser alterados para melhorar o desempenho do mapeamento. Esses parâmetros serão lidos do Servidor de Parâmetros do ROS e podem ser definidos tanto no próprio arquivo launch quanto em arquivos de parâmetros separados (arquivo YAML). Se você não definir alguns parâmetros, ele usará os valores padrão. Uma lista completa dos parâmetros pode ser encontrada [nesse link](https://docs.ros.org/en/hydro/api/gmapping/html/). Vamos verificar alguns dos mais importantes:
+- Gravar tópicos específicos, no diretório atual:
 
-#### General Parameters
-* **base_frame** (default: "base_link"): Indica o nome do quadro ligado à base móvel.
-* **map_frame** (default: "map"): Indica o nome do quadro ligado ao mapa.
-* **odom_frame** (default: "odom"): Indica o nome do quadro ligado ao sistema de odometria.
-* **map_update_interval** (default: 5.0): Define o tempo (em segundos) a esperar até atualizar o mapa.
-
-#### Laser Parameters
-* **maxRange** (float): Define o alcance máximo do laser. Defina este valor para algo ligeiramente superior ao alcance máximo real do sensor.
-* **maxUrange** (default: 80.0): Define o alcance utilizável máximo do laser. Os feixes de laser serão cortados para este valor.
-* **minimumScore** (default: 0.0): Define a pontuação mínima para considerar uma leitura do laser como boa.
-
-#### Dimensões iniciais e resolução do mapa
-* **xmin** (default: -100.0): Tamanho inicial do mapa.
-* **ymin** (default: -100.0): Tamanho inicial do mapa.
-* **xmax** (default: 100.0): Tamanho inicial do mapa.
-* **ymax** (default: 100.0): Tamanho inicial do mapa.
-* **delta** (default: 0.05): Resolução do mapa.
-
-#### Outros parâmetros
-* **linearUpdate** (default: 1.0): Define a distância linear que o robô deve se mover para processar uma leitura do laser.
-* **angularUpdate** (default: 0.5): Define a distância angular que o robô deve se mover para processar uma leitura do laser.
-* **temporalUpdate** (default: -1.0): Define o tempo (em segundos) de espera entre as leituras do laser. Se este valor for definido como -1,0, esta função será desativada.
-* **particles** (default: 30): Número de partículas no filtro.
-
-[Nesse pacote](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_mapping_launcher) chamado "my_mapping_launcher", a launch "my_gmapping_launch.launch" inicia o nó "slam_gmapping" do pacote "gmapping" passando os parâmetros iniciais para a **árvore de transformação**.
-
-Os parâmetros podem ser alterados diretamente no arquivo de inicialização. Mas esta não é a única maneira de carregar parâmetros. Na verdade, os parâmetros geralmente são carregados de um arquivo externo. Este arquivo que contém os parâmetros geralmente é um arquivo **YAML**.
-
-Portanto, você também pode escrever todos os parâmetros em um arquivo YAML e, em seguida, carregar esse arquivo (e os parâmetros) no arquivo de inicialização apenas adicionando a seguinte linha dentro da tag **`<node>`**: 
-`<rosparam file="$(find my_mapping_launcher)/params/gmapping_params.yaml" command="load" />`.
-
-[Nesse pacote](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/parametros_iniciais) chamado "parametros_iniciais" a launch "parametros_iniciais_launch.launch" inicia o nó "slam_gmapping" do pacote "gmapping", e inicia o arquivo "gmapping_params.yaml" que contem os parâmetros necessário para a árvore de transformação. Nesse exemplo os parâmetros são iniciados pelo arquivo .YAML, ao invés de ser iniciado pela launch.
-
-### Salvando o map
-Outro dos pacotes disponíveis no ROS Navigation Stack é o pacote **map_server**. Este pacote fornece o nó **map_saver**, que nos permite acessar os dados do mapa de um serviço ROS e salvá-los em um arquivo.
-
-Quando você solicita ao map_saver para salvar o mapa atual, os dados do mapa são salvos em dois arquivos: um é o arquivo **YAML**, que contém os metadados do mapa e o nome da imagem, e o segundo é a própria imagem, que contém os dados codificados do mapa de grade de ocupação.
-
-Podemos **salvar o mapa construído** a qualquer momento usando o seguinte comando: `rosrun map_server map_saver -f nome_do_mapa`. Este comando obterá os dados do mapa do tópico "map" e os gravará em 2 arquivos, **nome_do_mapa.pgm** e **nome_do_mapa.yaml**. Os arquivos serão salvos inicialmente no diretório onde você executar o comando.
-
-#### O arquivo YAML
-O arquivo YAML gerado conterá os 6 campos a seguir:
-1. **Image**: Nome do arquivo que contém a imagem do Mapa gerado.
-2. **Resolution**: Resolução do mapa (em metros/pixel). 
-2. **origin**: Coordenadas do pixel inferior esquerdo no mapa. Essas coordenadas são fornecidas em 2D (x,y). O terceiro valor indica a rotação. Se não houver rotação, o valor será 0.
-2. **occupied_thresh**: Os pixels que possuírem um valor superior a este valor serão considerados como uma zona completamente ocupada.
-2. **free_thresh**: Pixels que tenham um valor menor que este valor serão considerados como uma zona completamente livre.
-3. **negate**: Inverte as cores do Mapa. Por padrão, branco significa completamente livre e preto significa completamente ocupado.
-
-#### O arquivo de imagem (PGM - Portable Gray Map) 
-Para visualizar o arquivo PGM você pode fazer o seguinte:
-* Abra-o através do IDE. Para poder fazer isso, o arquivo deve estar no diretório catkin_ws/src.
-* Abra-o através do Web Shell. Você pode usar, por exemplo, o editor **vi** digitando o comando `vi nome_do_mapa.pgm`.
-* Baixe o arquivo e visualize-o no seu computador local com o seu próprio editor de texto.
-
-### Fornecendo o mapa
-Além do nó map_saver, o pacote map_server também fornece o nó **map_server**. Este nó lê um arquivo de mapa do disco e fornece o mapa para qualquer outro nó que o solicite através de um Serviço ROS.
-
-O serviço a ser chamado para obter o mapa é `/static_map` (nav_msgs/GetMap): Fornece os dados de ocupação do mapa através deste serviço.
-
-Além de solicitar o mapa através do serviço "static_map", existem dois tópicos latched aos quais você pode se conectar para receber uma mensagem ROS com o mapa. Os tópicos nos quais este nó escreve os dados do mapa são:
-* **map_metadata (nav_msgs/MapMetaData)**: Fornece os metadados do mapa por meio deste tópico.
-* **map (nav_msgs/OccupancyGrid)**: Fornece os dados de ocupação do mapa por meio deste tópico.
-
-**NOTA**: Quando um **tópico é latched**, significa que a última mensagem publicada nesse tópico será armazenada. Isso significa que qualquer nó que escute este tópico no futuro receberá esta última mensagem, mesmo que ninguém esteja mais publicando neste tópico. Para especificar que um tópico será latched, basta definir o atributo latch como verdadeiro ao criar o tópico.
-
-Para lançar o nó **map_server** e fornecer informações de um mapa a partir de um arquivo de mapa, use o seguinte comando: `rosrun map_server map_server nome_do_mapa.yaml`. Se você lançar o comando a partir do diretório onde o arquivo de mapa está salvo, não precisa especificar o caminho completo para o arquivo. Caso contrário, se estiver em um diretório diferente, lembre-se de que será necessário **especificar o caminho completo para o arquivo**.
-
-[Nesse pacote criado](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/provide_map) a launch "start_ provide_map" inicia o nó "map_server" do pacote "map_server", que fornece informações do arquivo ".yaml" para os tópicos "map_metadata", "map" e também para o serviço "static_map". Para verificar se o mapa está sendo fornecido corretamente, 
-você pode usar o seguinte comando para listar os tópicos que o nó map_server está publicando: `rostopic list | grep map`. E `rosservice list | grep map` para verificar se o serviço "static_map" foi iniciado.
-
-[Nesse cliente de serviço](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/get_map_data) criado, o nó "call_map_service.py" chama o serviço "static_map", que foi iniciado no exemplo a cima, e mostra algumas informações do mapa como, dimensão e resolução.
-
-## Localização
-Para realizar uma navegação adequada, seu robô precisa saber em qual posição do mapa ele está localizado e com qual orientação a cada momento.
-
-O nó **amcl** obtém **dados do laser** e da **odometria** do robô, bem como do **mapa do ambiente**, e fornece uma estimativa da pose do robô. Quanto mais o robô se movimenta pelo ambiente, mais dados o sistema de localização obterá, e mais precisa será a pose estimada que ele retornará.
-
-[No pacote](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_amcl_launcher) "my_amcl_launcher" a launch "change_map.launch" inicia o nó map_server, e o nó "amcl" com os parâmetros definidos na launch. Os arquivos de mapa estão localizados em um diretório chamado "maps" do pacote husky_navigation. 
-
-[o pacote "amcl_params"](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/params_amcl) inicia o nó "map_server" e o nó "amcl", poéem dessa vez os parametros de navegação são passados para o amcl através de um arquivo **yaml** chamado "my_amcl_params".
-
-O nó **amcl** publica a posição atual do robô no tópico **amcl_pose**, use o comando `rostopic echo -n1 /amcl_pose` para vizualizar.
-
-[o pacote "get_position"](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/get_position) inicia o nó "service_server" através da launch "start_get_position.launch". O nó cria um servidor de serviço chamado "get_pose_service" que fica publicando a posição do robô no tópico "amcl_pose". Para vizualizar a posição publicada pelo serviço get_pose_service use o comando `rosservice call get_pose_service "{}"` en um terminal separado, e veja a posição sendo impressa no terminal do pacote get_position.
-
-### Serviços do nó amcl 
-* Fornecidos pelo nó amcl: **global_localization** (std_srvs/Empty): Inicia a localização global, onde todas as partículas são dispersas aleatoriamente por todo o espaço livre no mapa.
-
-* Solicitados pelo nó amcl: **static_map** (nav_msgs/GetMap): amcl chama este serviço para recuperar o mapa que é usado para a localização baseada em laser, reiniciando a posição das partículas periodicamente.
-
-[Nesse exemplo](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/initialize_particles) o cliente de serviço "init_particles_caller.py" inicio o serviço "global_localization" para disperçar as partículas, que são publicadas no tópico "particlecloud". O nó "square_move.py" faz o robô realizar um movimento em quadrado, se a covariância for menor que 0,65, significa que o robô se localizou corretamente e o programa terminará. Se a covariância for maior que 0,65, repetirá todo o processo (dispersar as partículas, realizar o movimento, verificar a covariância...). A covariancia é publicada no tópico "amcl_pose", e retorna um vetor com várias posições, os únicos valores aos quais você precisa prestar atenção são o primeiro (que é a covariância em x), o oitavo (que é a covariância em y) e o último (que é a covariância em z).
-
-### Usando o Rviz para localização
-Precisamos adicionar trê telas de vizualização **LaserScan**, **Map Display** e **PoseArray**.
-1. Inicie o nó **amcl**  (Adaptive Monte Carlo Localization) para visualizar os **Pose Arrays**: `roslaunch husky_navigation amcl_demo.launch`.
-2. Em outro terminal inicio o **Rviz**: `rosrun rviz rviz`.
-3. Visualize **Pose Array** (Nuvens de Partículas): Clique no botão Adicionar em "displays" e escolha a exibição **PoseArray**. Nas propriedades da exibição, insira o nome do **tópico** onde a nuvem de partículas está sendo publicada (geralmente **/particlecloud**).
-
-Para ver a posição do robô, você também pode escolher adicionar as exibições RobotModel ou TF.
-
-4. Nas propriedades gerais mude o **Fixed Frame** para **map**.
-5. Adicione um **LaserScan**: No RViz clique em Add e escolha LaserScan, da pasta rviz, nas propriedades de exibição do Laser Scan, insira o nome do tópico onde o laser está publicando seus dados (por exemplo: /scan).
-6. Clique no botão Add e adicione o **Map**, nas propriedades do Map, defina o tópico como /map.
-7. Salce as configurações do rviz.
-
-### Criando um arquivo launch para o nó amcl
-Este nó é altamente personalizável e podemos configurar muitos parâmetros para melhorar seu desempenho. Esses parâmetros podem ser definidos diretamente no arquivo launch ou em um arquivo de parâmetros separado (arquivo YAML). Veja nesse [link](http://wiki.ros.org/amcl) os parÂmetros configuráveis para nó amcl.
- 
-#### General Parameters
-* **odom_model_type** (default: "diff"): Ele coloca o modelo de odometria em uso. Pode ser "diff," "omni," "diff-corrected" ou "omni-corrected."
-* **odom_frame_id** (default: "odom"): Indica o frame associado à odometria.
-* **base_frame_id** (default: "base_link"): Indica o frame associado à base do robô.
-* **global_frame_id** (default: "map"): Indica o nome do frame de coordenadas publicado pelo sistema de localização.
-* **use_map_topic** (default: false): Indica se o nó obtém os dados do mapa a partir do tópico ou de uma chamada de serviço.
-
-#### Filter Parameters
-Esses parâmetros permitem configurar a forma como o filtro de partículas opera.
-
-* **min_particles** (default: 100): Define o número mínimo de partículas permitidas para o filtro.
-* **max_particles** (default: 5000): Define o número máximo de partículas permitidas para o filtro.
-* **kld_err** (default: 0.01): Define o erro máximo permitido entre a distribuição verdadeira e a distribuição estimada.
-* **update_min_d** (default: 0.2): Define a distância linear (em metros) que o robô precisa mover para realizar uma atualização do filtro.
-* **update_min_a** (default: π/6.0): Define a distância angular (em radianos) que o robô precisa mover para realizar uma atualização do filtro.
-* **resample_interval** (default: 2): Define o número de atualizações do filtro necessárias antes da reamostragem.
-* **transform_tolerance** (default: 0.1): Tempo (em segundos) com o qual a transformação publicada deve ser pós-datada, para indicar que essa transformação é válida no futuro.
-* **gui_publish_rate** (default: -1.0): Taxa máxima (em Hz) na qual as varreduras e caminhos são publicados para visualização. Se esse valor for -1.0, essa função está desativada.
-
-#### Laser Parameters
-Esses parâmetros permitem configurar a forma como o nó amcl interage com o laser.
-
-* **laser_min_range** (default: -1.0): Alcance mínimo da varredura a ser considerado; -1,0 fará com que o alcance mínimo relatado pelo laser seja usado.
-* **laser_max_range** (default: -1.0): Alcance máximo da varredura a ser considerado; -1,0 fará com que o alcance máximo relatado pelo laser seja usado.
-* **laser_max_beams** (default: 30): Quantos feixes uniformemente espaçados em cada varredura serão usados ao atualizar o filtro.
-* **laser_z_hit** (default: 0.95): Peso da mistura para a parte z_hit do modelo.
-* **laser_z_short** (default: 0.1): Peso da mistura para a parte z_short do modelo.
-* **laser_z_max** (default: 0.05): Peso da mistura para a parte z_max do modelo.
-* **laser_z_rand** (default: 0.05): Peso da mistura para a parte z_rand do modelo.
-
-## Path Planning
-Para uma navegação autônoma, precisaremos de algum tipo de sistema que diga ao robô ONDE ir, inicialmente, e COMO chegar lá, finalmente. No ROS, chamamos esse sistema de Planejamento de Trajetórias (Path Planning).
-
-O path planning basicamente recebe como entrada a localização atual do robô e a posição para onde o robô deseja ir, e nos fornece como saída o caminho melhor e mais rápido para alcançar esse ponto.
-
-Como existem muitos nós diferentes trabalhando juntos, o número de parâmetros disponíveis para configurar esses nós também é muito grande. Acho que seria uma ótima ideia se resumíssemos os diferentes arquivos de parâmetros que precisaremos configurar para o Path Planning. Os arquivos de parâmetros necessários são os seguintes:
-* move_base_params.yaml
-* global_planner_params.yaml
-* local_planner_params.yaml
-* common_costmap_params.yaml
-* global_costmap_params.yaml
-* local_costmap_params.yaml
-
-### Visuzalizando um Path Planning com o Rviz 
-Para ver um path plannig no rviz você precisará de três elementos **Map (Costmaps)**, **Path (Plans)** e **2D Tools**.
-1. Execute o nó **move_base**: `roslaunch husky_navigation move_base_demo.launch`.
-2. Em outro termial conabra o **Rviz**: `rosrun rviz rviz`.
-3. Configure o **Visualize Costmaps** no **rviz**: 
-    1. Clique no botão **Add** em Displays e escolha o elemento **Map**.
-    2. Defina o tópico para /move_base/global_costmap/costmap para visualizar o mapa de **costmaps global**.
-    3. Altere o tópico para /move_base/local_costmap/costmap para visualizar o mapa de **costmaps local**.
-4. Configure o **Visualize Plans** no **rviz**: 
-    1. Clique no botão **Add** em Displays e escolha o elemeto **Path**.
-    2. Defina o tópico para **/move_base/NavfnROS/plan** para visualizar o **plano global**.
-    3. Altere o tópico para **/move_base/DWAPlannerROS/local_plan** para visualizar o **plano local**.
-5. Para que as ferramentas 2D funcionem, o **Fixed Frame** no Rviz deve estar configurado como **map**.
-6. **Salve** as configurações para usar futuramente.
-7. Use a ferramenta **2D Pose Estimate** para fornecer uma pose inicial para o robô.
-8. Use a ferramenta **2D Nav Goal** para enviar uma pose de objetivo para o robô.
-
-### Navigation Stack
-A Navigation Stack (Pilha de Navegação) é um conjunto de nós e algoritmos ROS que são usados para mover autonomamente um robô de um ponto a outro, evitando todos os obstáculos que o robô possa encontrar em seu caminho. O ROS Navigation Stack vem com uma implementação de vários algoritmos relacionados à navegação que podem ajudá-lo a realizar navegação autônoma em seus robôs móveis.
-
-A Navigation Stack receberá como entrada a localização atual do robô, a localização desejada para onde o robô quer ir, os dados de Odometria do Robô (codificadores de roda, IMU, GPS...) e dados de um sensor como um Laser. Em troca, ela irá produzir os comandos de velocidade necessários e enviá-los para a base móvel, a fim de mover o robô até a posição de objetivo especificada.
-
-veja a baixo os blocos básicos de construção do Navigation Stack.
-
-![blocos básicos de construção do Navigation Stack](https://github.com/marcospontoexe/ROS/blob/main/imagens/navstack.png)
-
-De acordo com o diagrama mostrado, devemos fornecer alguns blocos funcionais para que funcionem e se comuniquem com a pilha de navegação. A seguir, estão explicações breves de todos os blocos que precisam ser fornecidos como entrada para a pilha de navegação do ROS:
-* **Odometry source**: Os dados de odometria de um robô fornecem a posição do robô em relação à sua posição inicial. As principais fontes de odometria são os codificadores de roda, IMU e câmeras 2D/3D (odometria visual). O valor da odometria deve ser publicado para a pilha de navegação, que possui um tipo de mensagem nav_msgs/Odometry. A mensagem de odometria pode conter a posição e a velocidade do robô.
-* **Sensor source**: Os sensores são utilizados em duas tarefas na navegação: uma para localizar o robô no mapa (utilizando, por exemplo, o laser) e outra para detectar obstáculos no caminho do robô (usando o laser, sonares ou nuvens de pontos).
-* **sensor transforms/tf**: Os dados capturados pelos diferentes sensores do robô devem ser referenciados a um quadro de referência comum (geralmente o base_link) para que seja possível comparar dados provenientes de diferentes sensores. O robô deve publicar a relação entre o quadro de coordenadas principal do robô e os quadros dos diferentes sensores usando transformações do ROS.
-* **base_controller**: A função principal do controlador de base é converter a saída da pilha de navegação, que é uma mensagem Twist (geometry_msgs/Twist), em velocidades de motor correspondentes para o robô.
-
-### O pacote Move_Base
-A função principal do nó move_base é mover o robô de sua posição atual para uma posição de objetivo. Basicamente, este nó é uma implementação de um **SimpleActionServer**, que recebe uma pose de objetivo com o tipo de mensagem geometry_msgs/PoseStamped. Portanto, podemos enviar metas de posição para este nó utilizando um SimpleActionClient.
-
-Este **Action Server** fornece o tópico **move_base/goal**, que é a entrada da Pilha de Navegação (nav stack). Este tópico é utilizado para **fornecer a pose de objetivo**.
-
-Veja alguns tópicos fornecidos pelo servidor de ações do move base:
-* move_base/goal (move_base_msgs/MoveBaseActionGoal)
-* move_base/cancel (actionlib_msgs/GoalID)
-* move_base/feedback (move_base_msgs/MoveBaseActionFeedback)
-* move_base/status (actionlib_msgs/GoalStatusArray)
-* move_base/result (move_base_msgs/MoveBaseActionResult)
-
-[Nesse pacote criado](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/send_goals) o cliente de ações "send_goal_client.py" envia mensagem para o nó "move_base " através do tópico **/move_base/goal** para enviar a robô até um ponto determinado.
-
-[No pacote "move_base_parametros"](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/move_base_parametros) os **parametros do nó move_base são modificados** pelo arquivo "my_move_base_params.yaml", os parâmetros do costmap global são modificados pelo arquivo "my_global_costmap_params.yaml", os parâmetros do costmap local são modificados pelo arquivo "my_local_costmap_params.yaml", e os parâmetros do costmap comum pelo arquivo "my_common_costmap_params.yaml".
-
-### Global Planner
-Quando um novo objetivo é recebido pelo nó move_base, esse objetivo é imediatamente enviado para o Global Planner (planejador global). Em seguida, o planejador global é responsável por calcular um caminho seguro para chegar àquela **posição de objetivo**. Este caminho é calculado antes do robô começar a se mover, portanto, **não levará em consideração as leituras que os sensores do robô estão fazendo enquanto ele se move**. Cada vez que um novo caminho é planejado pelo planejador global, este caminho é publicado no tópico **/plan**.
-
-#### Mudando o Global Planner
-O Global Planner usado pelo nó **move_base** é especificado no parâmetro **base_global_planner**. Ele pode ser configurado em um arquivo de parâmetros, como no exemplo abaixo:
-
-  ```
-  base_global_planner: "navfn/NavfnROS" # Sets the Navfn Planner
-  base_global_planner: "carrot_planner/CarrotPlanner" # Sets the CarrotPlanner
-  base_global_planner: "global_planner/GlobalPlanner" # Sets the GlobalPlanner
+  ```bash
+  rosbag record -O nome_do_arquivo.bag /topico1 /topico2
   ```
 
-Ou pode ser configurado diretamente no arquivo launch, na tag:
+- Gravar todos os tópicos:
 
-`<arg name="base_global_planner" default="navfn/NavfnROS"/>`
+  ```bash
+  rosbag record -a
+  ```
 
-Para garantir que você alterou corretamente o Global Planner, você pode usar o seguinte comando: `rosparam get /move_base/base_global_planner`.
+- Ver as informações gerais de uma gravação:
 
-##### Parâmetros do Navfn 
-Se você verificar o arquivo de parâmetros **.yaml**, verá os parâmetros definidos para o planejador Navfn:
+  ```bash
+  rosbag info nome_do_arquivo.bag
+  ```
+
+- Reproduzir uma vez, ou em loop com `-l`:
+
+  ```bash
+  rosbag play nome_do_arquivo.bag
+  rosbag play -l nome_do_arquivo.bag
+  ```
+
+Na reprodução, o rosbag publica os mesmos tópicos, com os mesmos dados e no mesmo ritmo da gravação. Basta um `roscore` rodando: os tópicos aparecem como se o robô estivesse ligado. Garanta, porém, que a fonte original (o robô real ou a simulação) não esteja publicando nos mesmos tópicos; senão, os dados gravados e os novos se misturam. Se você reproduz em loop e plota os dados no `rqt_plot`, o tempo volta ao início a cada repetição; limpe o gráfico para ver o período inteiro.
+
+### RViz
+
+O RViz mostra de forma visual o que está sendo publicado nos tópicos, venha da simulação ou do robô real: imagens, nuvens de pontos, leituras do laser, transformações, modelos de robôs e marcadores que você mesmo define. Ele abre com:
+
+```bash
+rosrun rviz rviz
 ```
+
+- **Painel central**: o espaço 3D onde os dados aparecem. Gire a vista arrastando com o botão esquerdo do mouse, desloque com o botão do meio e aproxime ou afaste com o botão direito.
+- **Painel de exibição, à esquerda**: onde você escolhe e configura o que aparece no painel central. Dois controles bastam no começo:
+  - Em **Global Options**, o **Fixed Frame** define o frame (sistema de coordenadas) usado como referência para todos os dados.
+  - O botão **Add** lista todos os tipos de elementos que o RViz sabe mostrar.
+
+Para guardar a configuração, use o menu **File > Save Config As**; para carregá-la depois, **File > Open Config**.
+
+## Navegação
+
+Esta parte segue o curso [ROS Navigation in 5 Days](https://app.theconstruct.ai/courses/57). Para um robô navegar sozinho, ele precisa de um mapa do ambiente, saber onde está nesse mapa e calcular um caminho até o destino. O diagrama mostra como os nós da navegação se encadeiam:
+
+```mermaid
+flowchart LR
+    L["Laser<br/>(/scan)"] --> G["slam_gmapping<br/>(cria o mapa)"]
+    O["Odometria<br/>(/tf)"] --> G
+    G --> SAV["map_saver<br/>(grava .pgm e .yaml)"]
+    SAV --> SRV["map_server<br/>(fornece o mapa)"]
+    SRV --> AM["amcl<br/>(estima a pose)"]
+    L --> AM
+    O --> AM
+    AM --> MB["move_base<br/>(planejadores e costmaps)"]
+    SRV --> MB
+    GOAL["Goal<br/>(RViz ou código)"] --> MB
+    MB -- "/cmd_vel" --> B["Base do robô"]
+```
+
+O mapeamento, à esquerda, é feito uma vez: o `slam_gmapping` monta o mapa com o laser e a odometria, e o `map_saver` grava o mapa em disco. Na navegação, o `map_server` lê esse mapa e o fornece aos outros nós; o `amcl` usa o mapa, o laser e a odometria para estimar onde o robô está; e o `move_base` recebe o goal, calcula o caminho e envia os comandos de velocidade para a base. As seções abaixo vão nessa ordem.
+
+Os comandos desta parte usam as launch files das simulações do curso, como `turtlebot_navigation_gazebo` e `husky_navigation`. Num robô seu, troque-as pelas launch files equivalentes.
+
+### Mapeamento
+
+Para criar um mapa do zero com o TurtleBot da simulação:
+
+1. Inicie o nó `slam_gmapping`, do pacote `gmapping`:
+
+   ```bash
+   roslaunch turtlebot_navigation_gazebo gmapping_demo.launch
+   ```
+
+2. Em outro terminal, abra o RViz com `rosrun rviz rviz`.
+3. No RViz, clique em **Add** e escolha **LaserScan**. Nas propriedades dele, coloque o tópico em que o laser publica, por exemplo `/kobuki/laser/scan`. As leituras do laser somem da tela depois de um tempo, porque o RViz só guarda um número limitado de varreduras; o que fica é o mapa do passo 6.
+4. Em **Global Options**, mude o **Fixed Frame** para `map`.
+5. Para ver o robô, acrescente um **RobotModel**. Para ver todos os frames do robô, acrescente também um **TF**.
+6. Clique em **Add**, escolha **Map** e, nas propriedades dele, coloque o tópico `/map`.
+7. Salve a configuração do RViz em **File > Save Config As**. Da próxima vez, carregue-a em **File > Open Config**.
+8. Abra o teleoperador de teclado e ande com o robô pelo ambiente. O mapa cresce à medida que o laser vê partes novas:
+
+   ```bash
+   roslaunch turtlebot_teleop keyboard_teleop.launch
+   ```
+
+Quando o mapa estiver completo, salve-o, como explica a seção [Salvar o mapa](#salvar-o-mapa).
+
+#### O nó slam_gmapping
+
+O pacote `gmapping` traz para o ROS o Gmapping, do projeto OpenSLAM. Ele faz SLAM (*Simultaneous Localization and Mapping*, mapear o ambiente e se localizar nele ao mesmo tempo) com base em laser, no nó `slam_gmapping`. Com os dados do laser e a odometria do robô, o nó cria um mapa de ocupação 2D, uma grade em que cada célula diz se aquele ponto está livre, ocupado ou desconhecido.
+
+- **Tópicos que ele assina:**
+  - `/scan` (`sensor_msgs/LaserScan`): as leituras do laser.
+  - `/tf`: as transformações entre os frames do robô, incluindo a odometria.
+- **O que ele publica:**
+  - `/map` (`nav_msgs/OccupancyGrid`) e `/map_metadata` (`nav_msgs/MapMetaData`): o mapa e os metadados dele.
+  - `/tf`: a transformação entre os frames `map` e `odom`, isto é, onde o robô está no mapa.
+- **Serviço:** `~dynamic_map` (`nav_msgs/GetMap`), que devolve o mapa.
+
+#### Parâmetros do slam_gmapping
+
+O `slam_gmapping` tem muitos parâmetros para melhorar o mapeamento. Eles são lidos do servidor de parâmetros e podem ser definidos na própria launch file ou num arquivo YAML separado; os que você não definir ficam com o valor padrão. A [lista completa](https://docs.ros.org/en/hydro/api/gmapping/html/) está na documentação do gmapping. Os mais importantes são estes:
+
+**Gerais:**
+
+- `base_frame` (padrão `base_link`): o frame preso à base do robô.
+- `map_frame` (padrão `map`): o frame preso ao mapa.
+- `odom_frame` (padrão `odom`): o frame da odometria.
+- `map_update_interval` (padrão 5.0): quantos segundos esperar entre uma atualização do mapa e a seguinte.
+
+**Do laser:**
+
+- `maxRange`: o alcance máximo do laser. Use um valor um pouco acima do alcance real do sensor.
+- `maxUrange` (padrão 80.0): o alcance máximo aproveitado. Leituras mais distantes são cortadas nesse valor.
+- `minimumScore` (padrão 0.0): a pontuação mínima para uma leitura do laser ser considerada boa.
+
+**Tamanho inicial e resolução do mapa:**
+
+- `xmin` (padrão -100.0), `ymin` (padrão -100.0), `xmax` (padrão 100.0) e `ymax` (padrão 100.0): os limites iniciais do mapa.
+- `delta` (padrão 0.05): a resolução do mapa.
+
+**Outros:**
+
+- `linearUpdate` (padrão 1.0): quanto o robô precisa andar em linha reta para uma leitura do laser ser processada.
+- `angularUpdate` (padrão 0.5): quanto o robô precisa girar para uma leitura do laser ser processada.
+- `temporalUpdate` (padrão -1.0): quantos segundos esperar entre leituras do laser. Com -1.0, essa opção fica desligada.
+- `particles` (padrão 30): o número de partículas do filtro.
+
+Há dois jeitos de passar os parâmetros, e cada um tem um pacote de exemplo:
+
+- Na launch file: em [my_mapping_launcher](Pacotes/exemplos/my_mapping_launcher), a launch file `my_gmapping_launch.launch` inicia o `slam_gmapping` com os parâmetros escritos nela, um por tag `param`.
+- Num arquivo YAML: em [parametros_iniciais](Pacotes/exemplos/parametros_iniciais), a launch file `parametros_iniciais_launch.launch` carrega os parâmetros do arquivo `params/gmapping_params.yaml`. Para isso, basta esta linha dentro da tag `node`:
+
+  ```xml
+  <rosparam file="$(find parametros_iniciais)/params/gmapping_params.yaml" command="load" />
+  ```
+
+#### Salvar o mapa
+
+O pacote `map_server`, também da Navigation Stack, traz o nó `map_saver`, que pega o mapa publicado no tópico `/map` e o grava em disco:
+
+```bash
+rosrun map_server map_saver -f nome_do_mapa
+```
+
+O comando cria dois arquivos no diretório em que você está: `nome_do_mapa.yaml`, com os metadados do mapa, e `nome_do_mapa.pgm`, a imagem com a grade de ocupação.
+
+#### Os arquivos do mapa
+
+O arquivo YAML tem seis campos. Este é o do mapa `lanchonete`, do pacote [provide_map](Pacotes/exemplos/provide_map):
+
+```yaml
+image: lanchonete.pgm
+resolution: 0.050000
+origin: [-12.200000, -15.400000, 0.000000]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196
+```
+
+1. `image`: o nome do arquivo de imagem do mapa.
+2. `resolution`: o tamanho de cada pixel, em metros. Aqui, 0,05 m: cada pixel representa 5 cm do ambiente.
+3. `origin`: a posição (x, y) do pixel do canto inferior esquerdo do mapa e, no terceiro valor, a rotação. Sem rotação, o terceiro valor é 0.
+4. `occupied_thresh`: pixels com probabilidade de ocupação acima deste limite (aqui, 0,65) são considerados totalmente ocupados.
+5. `free_thresh`: pixels com probabilidade de ocupação abaixo deste limite (aqui, 0,196) são considerados totalmente livres.
+6. `negate`: inverte as cores do mapa. Sem inversão (`0`), branco é livre e preto é ocupado.
+
+O arquivo PGM (*Portable Gray Map*) é uma imagem em tons de cinza: branco é espaço livre, preto é obstáculo e cinza é área desconhecida. Ele abre em qualquer visualizador de imagens, e um editor como o GIMP serve para corrigir o mapa, por exemplo apagando um obstáculo que não existe mais.
+
+#### Fornecer o mapa
+
+O pacote `map_server` também tem o nó `map_server`, que lê um mapa do disco e o entrega a quem pedir:
+
+- pelo serviço `/static_map` (`nav_msgs/GetMap`), que devolve o mapa;
+- pelos tópicos `/map_metadata` (`nav_msgs/MapMetaData`), com os metadados, e `/map` (`nav_msgs/OccupancyGrid`), com a grade de ocupação.
+
+Esses dois tópicos são *latched*: o ROS guarda a última mensagem publicada e a entrega a qualquer nó que assine o tópico depois, mesmo que ninguém publique de novo. Para criar um tópico latched no seu código, passe `latch=True` ao criar o publisher.
+
+Para iniciar o `map_server` com um mapa:
+
+```bash
+rosrun map_server map_server nome_do_mapa.yaml
+```
+
+Se você não estiver no diretório do mapa, passe o caminho completo do arquivo YAML.
+
+Exemplos:
+
+- [provide_map](Pacotes/exemplos/provide_map): a launch file `start_provide_map.launch` inicia o `map_server` com o mapa `maps/lanchonete.yaml`, que passa a ser publicado nos tópicos `/map_metadata` e `/map` e no serviço `/static_map`. Para conferir, rode `rostopic list | grep map` e `rosservice list | grep map`.
+- [get_map_data](Pacotes/exemplos/get_map_data): o nó `call_map_service.py` chama o serviço `/static_map` oferecido no exemplo anterior e mostra as dimensões e a resolução do mapa.
+
+### Localização
+
+Para navegar, o robô precisa saber a cada momento em que ponto do mapa está e para onde está virado. O nó `amcl` (*Adaptive Monte Carlo Localization*) faz isso: ele combina as leituras do laser, a odometria e o mapa e estima a pose do robô (posição e orientação). Quanto mais o robô anda, mais dados o `amcl` acumula e mais precisa fica a estimativa.
+
+O `amcl` publica a pose estimada no tópico `/amcl_pose`. Para ver a pose atual:
+
+```bash
+rostopic echo -n1 /amcl_pose
+```
+
+Exemplos:
+
+- [my_amcl_launcher](Pacotes/exemplos/my_amcl_launcher): a launch file `change_map.launch` inicia o `map_server`, com o mapa `playpen_map.yaml` da pasta `maps` do pacote `husky_navigation`, e o `amcl`, com os parâmetros escritos na própria launch file.
+- [params_amcl](Pacotes/exemplos/params_amcl): a launch file `my_amcl_launch.launch` faz o mesmo, mas carrega os parâmetros do `amcl` do arquivo `params/my_amcl_params.yaml`.
+- [get_position](Pacotes/exemplos/get_position): a launch file `start_get_position.launch` inicia o nó `service_server`, que assina o tópico `/amcl_pose` e oferece o serviço `/get_pose_service`. Quando o serviço é chamado, o nó imprime a última pose recebida no próprio terminal. Para chamá-lo, rode em outro terminal `rosservice call /get_pose_service "{}"`.
+
+#### Serviços do amcl
+
+- Oferecido pelo `amcl`: `global_localization` (`std_srvs/Empty`). Começa a localização global, espalhando as partículas ao acaso por todo o espaço livre do mapa. Cada partícula é um palpite de onde o robô pode estar.
+- Chamado pelo `amcl`: `static_map` (`nav_msgs/GetMap`). O `amcl` usa esse serviço para buscar o mapa usado na localização com o laser.
+
+No pacote [initialize_particles](Pacotes/exemplos/initialize_particles), o nó `init_particles_caller.py` chama o serviço `/global_localization` para espalhar as partículas, que aparecem no tópico `/particlecloud`. Em seguida, o nó `square_move.py` faz o robô andar em quadrado e calcula a média de três valores da covariância publicada em `/amcl_pose`:
+
+> covariância média = (variância em x + variância em y + variância da rotação em torno de z) ÷ 3
+
+A covariância vem como uma lista de 36 números (uma matriz 6 × 6), e esses três valores são as posições 0, 7 e 35 da lista. Se a média ficar abaixo de 0,65, o robô está bem localizado e o programa termina; se ficar acima, ele repete tudo: espalha as partículas, anda em quadrado e calcula de novo. O limite de 0,65 e as posições da lista estão no código do `square_move.py`.
+
+#### Visualizar a localização no RViz
+
+No RViz, a localização usa três exibições: **LaserScan**, **Map** e **PoseArray**.
+
+1. Inicie o `amcl` da simulação do Husky:
+
+   ```bash
+   roslaunch husky_navigation amcl_demo.launch
+   ```
+
+2. Em outro terminal, abra o RViz com `rosrun rviz rviz`.
+3. Clique em **Add** e escolha **PoseArray**. Nas propriedades, coloque o tópico da nuvem de partículas, normalmente `/particlecloud`. Para ver também o robô, acrescente um **RobotModel** ou um **TF**.
+4. Em **Global Options**, mude o **Fixed Frame** para `map`.
+5. Acrescente um **LaserScan** com o tópico do laser, por exemplo `/scan`.
+6. Acrescente um **Map** com o tópico `/map`.
+7. Salve a configuração do RViz.
+
+Para conferir se a localização funciona, ande com o robô pelo ambiente: a nuvem de partículas deve ir se concentrando em volta da posição real dele.
+
+#### Parâmetros do amcl
+
+Os parâmetros do `amcl` podem ir na launch file ou num arquivo YAML. A [lista completa](https://wiki.ros.org/amcl) está na wiki do ROS; abaixo vão os principais.
+
+**Gerais:**
+
+- `odom_model_type` (padrão `diff`): o modelo de odometria: `diff`, `omni`, `diff-corrected` ou `omni-corrected`.
+- `odom_frame_id` (padrão `odom`): o frame da odometria.
+- `base_frame_id` (padrão `base_link`): o frame da base do robô.
+- `global_frame_id` (padrão `map`): o frame publicado pelo sistema de localização.
+- `use_map_topic` (padrão `false`): se o nó pega o mapa do tópico (`true`) ou chamando o serviço (`false`).
+
+**Do filtro de partículas:**
+
+- `min_particles` (padrão 100) e `max_particles` (padrão 5000): o número mínimo e máximo de partículas.
+- `kld_err` (padrão 0.01): o erro máximo aceito entre a distribuição real e a estimada.
+- `update_min_d` (padrão 0.2): quantos metros o robô precisa andar para o filtro ser atualizado.
+- `update_min_a` (padrão π/6): quantos radianos o robô precisa girar para o filtro ser atualizado.
+- `resample_interval` (padrão 2): quantas atualizações do filtro acontecem antes de uma reamostragem.
+- `transform_tolerance` (padrão 0.1): quantos segundos somar ao horário da transformação publicada, para indicar que ela continua válida por esse tempo.
+- `gui_publish_rate` (padrão -1.0): a taxa máxima, em Hz, de publicação das leituras e caminhos para visualização. Com -1.0, fica desligada.
+
+**Do laser:**
+
+- `laser_min_range` (padrão -1.0) e `laser_max_range` (padrão -1.0): o alcance mínimo e máximo das leituras consideradas. Com -1.0, vale o alcance informado pelo próprio laser.
+- `laser_max_beams` (padrão 30): quantos feixes, igualmente espaçados, de cada leitura entram na atualização do filtro.
+- `laser_z_hit` (padrão 0.95), `laser_z_short` (padrão 0.1), `laser_z_max` (padrão 0.05) e `laser_z_rand` (padrão 0.05): os pesos das partes `z_hit`, `z_short`, `z_max` e `z_rand` do modelo do laser.
+
+### Planejamento de trajetória
+
+O planejamento de trajetória (*path planning*) diz ao robô para onde ir e como chegar lá. Ele recebe a posição atual do robô e a posição de destino e devolve o melhor caminho até esse ponto.
+
+Como vários nós trabalham juntos no planejamento, há muitos parâmetros, divididos nestes arquivos:
+
+- `move_base_params.yaml`
+- `global_planner_params.yaml`
+- `local_planner_params.yaml`
+- `common_costmap_params.yaml`
+- `global_costmap_params.yaml`
+- `local_costmap_params.yaml`
+
+#### Visualizar o planejamento no RViz
+
+No RViz, o planejamento usa três elementos: **Map** (para os costmaps), **Path** (para os planos) e as ferramentas 2D.
+
+1. Inicie o `move_base` da simulação do Husky:
+
+   ```bash
+   roslaunch husky_navigation move_base_demo.launch
+   ```
+
+2. Em outro terminal, abra o RViz com `rosrun rviz rviz`.
+3. Para ver os [costmaps](#costmaps), clique em **Add** e escolha **Map**. Com o tópico `/move_base/global_costmap/costmap`, ele mostra o costmap global; com `/move_base/local_costmap/costmap`, o costmap local.
+4. Para ver os planos, clique em **Add** e escolha **Path**. Com o tópico `/move_base/NavfnROS/plan`, ele mostra o plano global; com `/move_base/DWAPlannerROS/local_plan`, o plano local.
+5. Em **Global Options**, mude o **Fixed Frame** para `map`. Sem isso, as ferramentas 2D não funcionam.
+6. Salve a configuração.
+7. Use a ferramenta **2D Pose Estimate** para dizer ao robô onde ele está.
+8. Use a ferramenta **2D Nav Goal** para mandar o robô até um ponto.
+
+### Navigation Stack e move_base
+
+A Navigation Stack é o conjunto de nós e algoritmos do ROS que leva o robô de um ponto a outro desviando dos obstáculos do caminho. Ela recebe a posição atual do robô, o destino, a odometria (de encoders das rodas, IMU, GPS etc.) e os dados de um sensor como o laser, e devolve os comandos de velocidade que a base do robô precisa para chegar ao destino.
+
+![Blocos da Navigation Stack](imagens/navstack.png)
+
+Na figura, o retângulo grande é o nó `move_base`. Os blocos azuis são os que dependem do robô e que você precisa fornecer; os brancos e cinzas já vêm com a Navigation Stack (os cinzas são opcionais). Os blocos azuis são:
+
+- **Odometry source**: a odometria dá a posição do robô em relação ao ponto de partida. Ela vem de encoders das rodas, IMU ou câmeras (odometria visual) e é publicada como mensagem `nav_msgs/Odometry`, que pode trazer a posição e a velocidade do robô.
+- **Sensor sources**: os sensores servem para localizar o robô no mapa (o laser, por exemplo) e para detectar obstáculos no caminho (laser, sonares ou nuvens de pontos).
+- **Sensor transforms**: os dados de cada sensor precisam ser referenciados a um frame comum, normalmente o `base_link`, para que dados de sensores diferentes possam ser comparados. O robô publica a relação entre o frame principal dele e os frames dos sensores usando as transformações do ROS (veja [Transformações entre frames](#transformações-entre-frames)).
+- **Base controller**: converte a saída da Navigation Stack, uma mensagem `geometry_msgs/Twist` no tópico `/cmd_vel`, nas velocidades dos motores do robô.
+
+O nó `move_base` leva o robô da posição atual até a posição de destino. Ele é um servidor de ação do tipo `SimpleActionServer` que recebe o destino como uma mensagem `geometry_msgs/PoseStamped`; por isso, dá para enviar destinos a ele com um `SimpleActionClient`. O tópico `move_base/goal` é a entrada da Navigation Stack: é por ele que chega o destino. Estes são os tópicos do servidor de ação do `move_base`:
+
+- `move_base/goal` (`move_base_msgs/MoveBaseActionGoal`)
+- `move_base/cancel` (`actionlib_msgs/GoalID`)
+- `move_base/feedback` (`move_base_msgs/MoveBaseActionFeedback`)
+- `move_base/status` (`actionlib_msgs/GoalStatusArray`)
+- `move_base/result` (`move_base_msgs/MoveBaseActionResult`)
+
+Exemplos:
+
+- [send_goals](Pacotes/exemplos/send_goals): o cliente de ação `send_goal_client.py` envia um goal ao `move_base` pelo tópico `/move_base/goal` e leva o robô até um ponto escolhido.
+- [move_base_parametros](Pacotes/exemplos/move_base_parametros): os parâmetros do `move_base` estão no arquivo `my_move_base_params.yaml`; os do costmap global, em `my_global_costmap_params.yaml`; os do costmap local, em `my_local_costmap_params.yaml`; e os comuns aos dois costmaps, em `my_common_costmap_params.yaml`.
+
+### Planejador global
+
+Quando o `move_base` recebe um goal novo, ele o passa na hora para o planejador global (*global planner*), que calcula um caminho seguro até o destino. Esse caminho é calculado antes de o robô começar a andar, então **não leva em conta o que os sensores veem durante o trajeto**. Cada caminho novo é publicado no tópico `plan` do planejador; com o Navfn, é o `/move_base/NavfnROS/plan` usado no RViz.
+
+#### Trocar o planejador global
+
+O planejador global usado pelo `move_base` é definido no parâmetro `base_global_planner`. No arquivo de parâmetros, escolha uma destas linhas:
+
+```yaml
+base_global_planner: "navfn/NavfnROS"                 # planejador Navfn
+base_global_planner: "carrot_planner/CarrotPlanner"   # planejador Carrot
+base_global_planner: "global_planner/GlobalPlanner"   # planejador GlobalPlanner
+```
+
+Na launch file, o mesmo valor pode vir de um argumento:
+
+```xml
+<arg name="base_global_planner" default="navfn/NavfnROS"/>
+```
+
+Para confirmar qual planejador está em uso, rode `rosparam get /move_base/base_global_planner`.
+
+#### Parâmetros do Navfn
+
+No arquivo YAML, os parâmetros do Navfn ficam sob o nome `NavfnROS`:
+
+```yaml
 NavfnROS:
-  allow_unknown: true # Specifies whether or not to allow navfn to create plans that traverse unknown space.
-  default_tolerance: 0.1 # A tolerance on the goal point for the planner.
+  allow_unknown: true      # permite planos que atravessem áreas desconhecidas
+  default_tolerance: 0.1   # tolerância em torno do ponto de destino
 ```
 
-Veja alguns dos parâmetros mais importantes para o planejador Navfn:
-* /allow_unknown (default: true): Especifica se o Navfn deve ou não permitir a criação de planos que atravessam espaços desconhecidos.       
-    * NOTA: se você estiver usando um costmap de camadas costmap_2d com uma camada de voxel ou obstáculos, você também deve definir o parâmetro track_unknown_space para essa camada como verdadeiro, caso contrário, ele converterá todo o seu espaço desconhecido em espaço livre (pelo qual o Navfn passará sem problemas).
-* /planner_window_x (default: 0.0): Especifica o tamanho em x de uma janela opcional para restringir o planejador. Isso pode ser útil para restringir o NavFn a trabalhar em uma pequena janela de um costmap grande.
-* /planner_window_y (default: 0.0): Especifica o tamanho em y de uma janela opcional para restringir o planejador. Isso pode ser útil para restringir o NavFn a trabalhar em uma pequena janela de um costmap grande.
-* /default_tolerance (default: 0.0): Uma tolerância no ponto de destino para o planejador. O NavFn tentará criar um plano que esteja o mais próximo possível do objetivo especificado, mas não mais distante do que a tolerância padrão.
-* /visualize_potential (default: false): Especifica se a área potencial calculada pelo Navfn será visualizada ou não através de um PointCloud2.
+Os que mais importam:
 
-### Local Planner
-Depois que o Global Planner calcula o caminho a seguir, esse caminho é enviado para o Local Planner (planejador local). O Local Planner, então, executará cada segmento do Global Planner (vamos imaginar o Local Planner como uma parte menor do Global Planner). Portanto, dado um plano a 
-seguir (fornecido pelo planejador global) e um mapa, o planejador local fornecerá comandos de velocidade para mover o robô.
+- `allow_unknown` (padrão `true`): se o Navfn pode criar planos que passem por áreas desconhecidas. Se você usa um costmap em camadas com uma camada de voxel ou de obstáculos, ligue também o parâmetro `track_unknown_space` dessa camada; senão, ela trata toda área desconhecida como livre, e o Navfn passa por ela sem restrição.
+- `planner_window_x` (padrão 0.0) e `planner_window_y` (padrão 0.0): o tamanho, em x e em y, de uma janela opcional que restringe o planejador a uma parte de um costmap grande.
+- `default_tolerance` (padrão 0.0): a tolerância em volta do destino. O Navfn tenta chegar o mais perto possível do destino, mas nunca mais longe que essa distância.
+- `visualize_potential` (padrão `false`): se a área de potencial calculada pelo Navfn é publicada como `PointCloud2`, para visualização.
 
-Ao contrário do planejador global, o planejador local **monitora a odometria e os dados do laser**, e escolhe um plano local livre de colisões para o robô. Assim, o planejador local pode recalcular o caminho do robô dinamicamente para evitar que ele colida com objetos, ao mesmo tempo permitindo que ele alcance seu destino.
+### Planejador local
 
-Uma vez que o plano local é calculado, ele é publicado em um tópico chamado **/local_plan**. O planejador local também publica a porção do plano global que está tentando seguir no tópico **/global_plan**.
+Com o caminho calculado, o planejador global o envia ao planejador local (*local planner*), que executa cada trecho dele. Dado o plano global e um mapa, o planejador local gera os comandos de velocidade que movem o robô.
 
-#### Mudando o Local Planner
-O planejador local usado pelo nó move_base é especificado no parâmetro **base_local_planner**. Ele pode ser configurado em um arquivo de parâmetros, como no exemplo abaixo:
+Ao contrário do planejador global, o local **acompanha a odometria e o laser** e escolhe um plano local sem colisões. Assim, ele recalcula o caminho durante o trajeto para desviar de obstáculos e ainda chegar ao destino.
 
+O plano local é publicado no tópico `local_plan` do planejador, e a parte do plano global que ele está seguindo, no tópico `global_plan`. Com o DWA, os tópicos são `/move_base/DWAPlannerROS/local_plan` e `/move_base/DWAPlannerROS/global_plan`.
+
+#### Trocar o planejador local
+
+O planejador local é definido no parâmetro `base_local_planner`. No arquivo de parâmetros, escolha uma destas linhas:
+
+```yaml
+base_local_planner: "base_local_planner/TrajectoryPlannerROS"   # Trajectory Rollout, do base_local_planner
+base_local_planner: "dwa_local_planner/DWAPlannerROS"           # DWA
+base_local_planner: "eband_local_planner/EBandPlannerROS"       # EBand
+base_local_planner: "teb_local_planner/TebLocalPlannerROS"      # TEB
 ```
-base_local_planner: "base_local_planner/TrajectoryPlannerROS" # Sets the Trajectory Rollout algorithm from base local planner
-base_local_planner: "dwa_local_planner/DWAPlannerROS" # Sets the dwa local planner
-base_local_planner: "eband_local_planner/EBandPlannerROS" # Sets the eband local planner
-base_local_planner: "teb_local_planner/TebLocalPlannerROS" # Sets the teb local planner
+
+Ou na launch file:
+
+```xml
+<arg name="base_local_planner" default="dwa_local_planner/DWAPlannerROS"/>
 ```
 
-Ou pode ser configurado diretamente no arquivo launch:
+Para confirmar qual planejador local está em uso, rode `rosparam get /move_base/base_local_planner`.
 
-`<arg name="base_local_planner" default="dwa_local_planner/DWAPlannerROS"/>`.
+#### Parâmetros do DWAPlannerROS
 
-Para garantir que você tenha alterado corretamente o planejador global, você pode usar o seguinte comando: `rosparam get /move_base/base_local_planner`.
+No pacote [move_base_parametros](Pacotes/exemplos/move_base_parametros), os parâmetros do DWA ficam no arquivo `my_move_base_params.yaml`, sob o nome `DWAPlannerROS`. Os mais usados estão abaixo, agrupados por assunto.
 
-Se você verificar o arquivo **my_move_base_params.yaml**, você verá os parâmetros definidos para o planejador DWAPlannerROS. A baixo os parâmetros mais importantes:
-1. Robot Configuration Parameters
-    * /acc_lim_x (default: 2.5): O limite de aceleração em x do robô em metros/seg^2
-    * /acc_lim_th (default: 3.2): O limite de aceleração rotacional do robô em radianos/seg^2
-    * /max_vel_trans (default: 0.55): O valor absoluto da velocidade translacional máxima para o robô em m/s
-    * /min_vel_trans (default: 0.1): O valor absoluto da velocidade translacional mínima para o robô em m/s
-    * /max_vel_x (default: 0.55): A velocidade máxima em x para o robô em m/s
-    * /min_vel_x (default: 0.0): A velocidade mínima em x para o robô em m/s, negativa para movimento reverso
-    * /max_vel_theta (default: 1.0): O valor absoluto da velocidade rotacional máxima para o robô em rad/s
-    * /min_vel_theta (default: 0.4): O valor absoluto da velocidade rotacional mínima para o robô em rad/s
-2. Goal Tolerance Parameters:
-    * /yaw_goal_tolerance (double, default: 0.05): A tolerância, em radianos, para o controlador de yaw/rotação ao alcançar seu objetivo.
-    * /xy_goal_tolerance (double, default: 0.10): A tolerância, em metros, para o controlador na distância x e y ao alcançar um objetivo.
-    * /latch_xy_goal_tolerance (bool, default: false): Se a tolerância do objetivo é fixada (latched), se o robô atingir a localização xy do objetivo, ele simplesmente girará no lugar, mesmo que acabe fora da tolerância do objetivo enquanto faz isso.
+**Configuração do robô:**
 
-Outros parâmetros do arquivo de configuração de parâmetros:
-1. Forward Simulation Parameters:
-    * /sim_time (default: 1.7): A quantidade de tempo para simular antecipadamente trajetórias em segundos. Quanto maior o parâmetro, mais longo será o plano local calculado. No entanto, também aumentará os recursos computacionais utilizados.
-    * /sim_granularity (default: 0.025): O tamanho do passo, em metros, a ser utilizado entre pontos em uma trajetória dada
-    * /vx_samples (default: 3): O número de amostras a serem utilizadas ao explorar o espaço de velocidade em x
-    * /vy_samples (default: 10): O número de amostras a serem utilizadas ao explorar o espaço de velocidade em y
-    * /vtheta_samples (default: 20): O número de amostras a serem utilizadas ao explorar o espaço de velocidade em theta
-2. Trajectory Scoring Parameters:
-    * /path_distance_bias (default: 32.0): O peso para quanto o controlador deve permanecer próximo ao caminho que lhe foi dado.
-    * /goal_distance_bias (default: 24.0): O peso para quanto o controlador deve tentar alcançar seu objetivo local; também controla a velocidade.
-    * /occdist_scale (default: 0.01):  O peso para quanto o controlador deve tentar evitar obstáculos.
+- `acc_lim_x` (padrão 2.5): o limite de aceleração em x, em m/s².
+- `acc_lim_th` (padrão 3.2): o limite de aceleração de rotação, em rad/s².
+- `max_vel_trans` (padrão 0.55) e `min_vel_trans` (padrão 0.1): a velocidade de translação máxima e mínima, em valor absoluto, em m/s.
+- `max_vel_x` (padrão 0.55) e `min_vel_x` (padrão 0.0): a velocidade máxima e mínima em x, em m/s. Um valor negativo permite andar de ré.
+- `max_vel_theta` (padrão 1.0) e `min_vel_theta` (padrão 0.4): a velocidade de rotação máxima e mínima, em valor absoluto, em rad/s.
 
+**Tolerância no destino:**
 
+- `yaw_goal_tolerance` (padrão 0.05): a tolerância de orientação ao chegar ao destino, em radianos.
+- `xy_goal_tolerance` (padrão 0.10): a tolerância de posição em x e y ao chegar ao destino, em metros.
+- `latch_xy_goal_tolerance` (padrão `false`): se `true`, depois que o robô atinge a posição xy do destino, ele só gira no lugar, mesmo que saia da tolerância de posição enquanto gira.
+
+**Simulação das trajetórias:**
+
+- `sim_time` (padrão 1.7): por quantos segundos à frente as trajetórias são simuladas. Quanto maior, mais longo o plano local e maior o uso de processamento.
+- `sim_granularity` (padrão 0.025): a distância, em metros, entre os pontos de uma trajetória simulada.
+- `vx_samples` (padrão 3), `vy_samples` (padrão 10) e `vtheta_samples` (padrão 20): quantas velocidades são testadas em x, em y e na rotação.
+
+**Pontuação das trajetórias:**
+
+- `path_distance_bias` (padrão 32.0): o peso de ficar perto do caminho recebido.
+- `goal_distance_bias` (padrão 24.0): o peso de chegar ao destino local; também influi na velocidade.
+- `occdist_scale` (padrão 0.01): o peso de evitar obstáculos.
 
 ### Costmaps
-Um costmap é um mapa que representa os lugares onde é seguro para o robô estar em uma grade de células. Geralmente, os valores no costmap são binários, representando espaço livre ou lugares onde o robô estaria em colisão.
 
-Cada célula em um costmap possui um valor inteiro no intervalo de {0, 255}; 
-* 255 (NO_INFORMATION)
-* 254 (LETHAL_OBSTACLE) 
-* 253 (INSCRIBED_INFLATED_OBSTACLE)
-* 0 (FREE_SPACE)
+Um costmap é uma grade que mostra onde o robô pode estar com segurança. Cada célula tem um valor inteiro de 0 a 255, com estes valores especiais:
 
-Existem dois tipos de costmaps: **costmap global** e **costmap local**. A principal diferença entre eles reside basicamente na maneira como são construídos:
-* O **costmap global** é criado a partir de um mapa estático.
-* O **costmap local** é criado a partir das leituras dos sensores do robô.
+- 255 (`NO_INFORMATION`): sem informação.
+- 254 (`LETHAL_OBSTACLE`): obstáculo; o robô colide se estiver ali.
+- 253 (`INSCRIBED_INFLATED_OBSTACLE`): perto o bastante de um obstáculo para o robô colidir.
+- 0 (`FREE_SPACE`): livre.
 
-O Global Planner **utiliza o costmap global** para calcular o caminho a seguir.
+Há dois costmaps, e a diferença está em como cada um é construído:
 
-O costmap se inscreve automaticamente nos tópicos dos sensores e se atualiza de acordo com os dados que recebe deles. Cada sensor é usado para **marcar** (inserir informações de obstáculos no costmap), **limpar** (remover informações de obstáculos do costmap) ou ambos.
+- O **costmap global** é criado a partir do mapa estático. O planejador global o usa para calcular o caminho.
+- O **costmap local** é criado a partir das leituras dos sensores do robô. O planejador local o usa para calcular os planos locais.
 
-Uma **operação de marcação** é apenas um índice em uma matriz para alterar o custo de uma célula.
-Uma **operação de limpeza**, no entanto, consiste em traçar raios através de uma grade a partir da origem do sensor para fora para cada observação relatada. As operações de marcação e limpeza podem ser definidas na camada de obstáculos.
+Os costmaps assinam os tópicos dos sensores e se atualizam com os dados que chegam. Cada sensor serve para **marcar** obstáculos (inserir no costmap), **limpar** obstáculos (remover do costmap) ou as duas coisas. Marcar é só mudar o custo de uma célula da grade. Limpar é traçar, para cada leitura, um raio da origem do sensor até o ponto lido e liberar as células no caminho. As duas operações são configuradas na camada de obstáculos.
 
-#### Global Costmap
-O costmap global é criado a partir de um mapa estático gerado pelo usuário (como aquele que criamos no capítulo de Mapeamento). Neste caso, o costmap é inicializado para corresponder à largura, altura e informações de obstáculos fornecidas pelo mapa estático. Esta configuração é normalmente utilizada em conjunto com um sistema de localização, como o amcl. Este é o método que você utilizará para inicializar um costmap global.
+Para organizar a configuração, os costmaps usam camadas: blocos de parâmetros relacionados, como o mapa estático, os obstáculos detectados e a inflação. As camadas são acrescentadas na lista `plugins` dos arquivos `global_costmap_params.yaml` e `local_costmap_params.yaml`, e os parâmetros de cada camada ficam no `common_costmap_params.yaml`. Cada item da lista `plugins` tem um `name`, que é o nome da camada e o namespace dos parâmetros dela, e um `type`, que é o plugin (o código) usado:
 
-O costmap global também possui seus próprios parâmetros, que são definidos em um arquivo YAML. A seguir, você pode ver um exemplo de arquivo de parâmetros para o costmap global.
-
-```
-global_frame: map
-rolling_window: false
-
+```yaml
 plugins:
-  - {name: static, type: "costmap_2d::ObstacleLayer"}
-  - {name: inflation, type: "costmap_2d::InflationLayer"}
-```
-
-Veja alguns dos principais parâmetros do Global Costmap:
-* global_frame (default: "map"): O quadro global no qual o costmap opera.
-* robot_base_frame (default: "base_link"): O nome do quadro para o elo base do robô.
-* rolling_window (default: false):  Se deve ou não usar uma versão de janela rolante do costmap.
-* plugins: Sequência de especificações de plugins, uma por camada. Cada especificação é um dicionário com campos nome e tipo. O nome é usado para definir o namespace de parâmetros para o plugin. Este nome será então definido no arquivo common_costmap_parameters.yaml. O campo type  realmente define o plugin (código-fonte) que será utilizado.
-
-Ao definir o parâmetro **rolling_window** como **false**, inicializaremos o costmap obtendo os dados de um mapa estático. Este é o método que você deseja utilizar para inicializar um costmap global.
-
-Para configurar a **área de plugins**, adicionaremos camadas à configuração do costmap. 
-
-Para simplificar (e esclarecer) a configuração dos costmaps, o ROS utiliza camadas. Camadas são como "blocos" de parâmetros relacionados. Por exemplo, o mapa estático, os obstáculos detectados e a inflação são separados em diferentes camadas. Essas camadas são definidas no arquivo **common_costmap_parameters.yam**l e depois adicionadas aos arquivos **local_costmap_params.yaml** e **global_costmap_params.yaml**.
-
-Para adicionar uma camada a um arquivo de configuração de um costmap, você irá especificá-la na área de plugins:
-
-```
-plugins: 
-    - {name: static_map,       type: "costmap_2d::StaticLayer"}
-```
-
-Dessa forma você está adicionando à configuração do seu costmap uma camada chamada **static_map**, que utilizará o plugin **costmap_2d::StaticLayer**. Você pode adicionar quantas camadas desejar:
-
-```
-plugins: 
     - {name: static_map,       type: "costmap_2d::StaticLayer"}
     - {name: inflation,        type: "costmap_2d::InflationLayer"}
 ```
 
-Você pode ter notado que as camadas são apenas adicionadas ao arquivo de parâmetros. Isso é verdade. Tanto no arquivo de parâmetros do costmap global quanto no local, as camadas são apenas adicionadas. Os parâmetros específicos dessas camadas são definidos no arquivo de parâmetros comuns do costmap.
+#### Costmap global
 
-#### Local Costmap
-A primeira coisa que você precisa saber é que o planejador local utiliza o costmap local para calcular os planos locais.
+O costmap global nasce do mapa estático criado na seção [Mapeamento](#mapeamento): ele copia a largura, a altura e os obstáculos do mapa. Essa configuração costuma ser usada junto com um sistema de localização, como o `amcl`. Um exemplo de `global_costmap_params.yaml`:
 
-Ao contrário do costmap global, o costmap local é **criado diretamente a partir das leituras dos sensores do robô**. Dado uma largura e altura para o costmap (definidas pelo usuário), ele mantém o robô no centro do costmap enquanto se move pelo ambiente, atualizando as informações de obstáculos no mapa conforme o robô se move.
+```yaml
+global_frame: map
+rolling_window: false
 
-Veja alguns dos principais parâmetros do Local Costmap:
-* global_frame: O quadro global no qual o costmap opera. No costmap local, este parâmetro deve ser definido como "/odom".
-* robot_base_frame: O nome do quadro para o base link do robô.
-* rolling_window: Se deve ou não usar uma versão de janela rolante do costmap. Se o parâmetro static_map estiver definido como true, este parâmetro deve ser definido como false. No costmap local, este parâmetro deve ser definido como "true".
-* update_frequency (default: 5.0): A frequência em Hz para atualização do mapa.
-* width (default: 10): A largura do costmap.
-* heigth (default: 10): A altura do costmap.
-* plugins: Sequência de especificações de plugins, uma por camada. Cada especificação é um dicionário com campos name e type. O "name" é usado para definir o namespace de parâmetros para o plugin.
-
-Para o costmap local, o parâmetro **rolling_window** será definido como **true**. Desta forma, estamos indicando que não queremos que o costmap seja inicializado a partir de um mapa estático (como fizemos com o costmap global), mas que seja construído a partir das leituras dos sensores do robô. Além disso, como não teremos nenhum mapa estático, o parâmetro **global_frame** precisa ser definido como **odom**.
-
-As camadas também podem ser adicionadas ao costmap local. No caso do costmap local, você geralmente adicionará estas 2 camadas:
-* costmap_2d::ObstacleLayer: Usada para evitar obstáculos.
-* costmap_2d::InflationLayer: Usada para inflar obstáculos.
-
-Então, você terá algo assim:
-
+plugins:
+  - {name: static, type: "costmap_2d::StaticLayer"}
+  - {name: inflation, type: "costmap_2d::InflationLayer"}
 ```
+
+Os principais parâmetros são:
+
+- `global_frame` (padrão `map`): o frame global em que o costmap trabalha.
+- `robot_base_frame` (padrão `base_link`): o frame da base do robô.
+- `rolling_window` (padrão `false`): se o costmap é uma janela que acompanha o robô. Com `false`, o costmap é inicializado a partir do mapa estático, que é o que se quer no costmap global.
+- `plugins`: a lista de camadas, como explicado acima.
+
+#### Costmap local
+
+O costmap local é criado direto das leituras dos sensores. Ele tem uma largura e uma altura definidas por você e mantém o robô no centro, atualizando os obstáculos enquanto o robô anda. Os principais parâmetros são:
+
+- `global_frame`: o frame global em que o costmap trabalha. No costmap local, use `odom`, porque não há mapa estático.
+- `robot_base_frame`: o frame da base do robô.
+- `rolling_window`: se o costmap é uma janela que acompanha o robô. No costmap local, use `true`: o costmap é montado com as leituras dos sensores, e não a partir do mapa estático.
+- `update_frequency` (padrão 5.0): a frequência de atualização do mapa, em Hz.
+- `width` (padrão 10) e `height` (padrão 10): a largura e a altura do costmap.
+- `plugins`: a lista de camadas.
+
+No costmap local, as camadas mais comuns são a de obstáculos (`costmap_2d::ObstacleLayer`), para desviar de obstáculos, e a de inflação (`costmap_2d::InflationLayer`), para inflar os obstáculos:
+
+```yaml
 plugins:
     - {name: obstacle_layer,      type: "costmap_2d::ObstacleLayer"}
     - {name: inflation_layer,     type: "costmap_2d::InflationLayer"}
 ```
 
-**MUITO IMPORTANTE:** Note que a **camada de obstáculos** usa plugins diferentes para o **costmap local** e o **costmap global**. Para o costmap local, ela usa a **costmap_2d::ObstacleLayer**, e para o costmap global, ela usa a **costmap_2d::VoxelLayer**. Isso é muito importante porque é um erro comum na Navegação usar o plugin errado para as camadas de obstáculos.
+**Atenção ao plugin da camada de obstáculos.** Nos arquivos do curso, a camada de obstáculos usa o plugin `costmap_2d::ObstacleLayer` no costmap local e o `costmap_2d::VoxelLayer` no global. Confira qual plugin cada costmap usa: trocar um pelo outro é um erro comum na navegação.
 
-#### Common Costmap Parameters
-Esses parâmetros afetarão tanto o costmap global quanto o costmap local.
-* footprint: O contorno da base móvel. No ROS, é representado por um array bidimensional na forma [x0, y0], [x1, y1], [x2, y2], ...]. Este contorno será usado para calcular o raio dos círculos inscritos e circunscritos, que são usados para inflar obstáculos de maneira que se ajustem a este robô. Normalmente, por segurança, queremos que o contorno seja ligeiramente maior do que o contorno real do robô.
-* robot_radius: Caso o robô seja circular, especificaremos este parâmetro em vez do contorno.
-* layers parameters: Aqui definiremos os parâmetros para cada camada. Cada camada possui seus próprios parâmetros.
+#### Parâmetros comuns dos costmaps
 
-Veja algumas layes:
-1. Obstacle Layer: A camada de obstáculos é responsável pelas operações de marcação e limpeza. Para configurar a camada de obstáculos, primeiro precisamos definir um nome para a camada e, em seguida, configurar o parâmetro **observation_sources**.
-    * observation_sources (padrão: ""): Uma lista de nomes de fontes de observação separados por espaços. Isso define cada um dos namespaces source_name definidos abaixo.
-    ```
-    obstacles_laser: # Name of the layer
-        observation_sources: laser # We define 1 observation_source named laser
-    ```
-Agora podemos definir os parâmetros específicos para esta source_name. Cada source_name em observation_sources (laser para esse exemplo) define um namespace no qual os parâmetros podem ser configurados:
-* /source_name/topic (padrão: source_name): O tópico no qual os dados do sensor chegam para esta fonte.
-* /source_name/data_type (padrão: "PointCloud"): O tipo de dados associado ao tópico; atualmente, apenas "PointCloud", "PointCloud2" e "LaserScan" são suportados.
-* /source_name/clearing (padrão: false): Se esta observação deve ser usada para limpar o espaço livre.
-* /source_name/marking (padrão: true): Se esta observação deve ser usada para marcar obstáculos.
-* /source_name/inf_is_valid (padrão: false): Permite valores Inf em mensagens de observação "LaserScan". Os valores Inf são convertidos para a máxima distância do laser.
-* /source_name/max_obstacle_height (padrão: 2.0): A altura máxima de qualquer obstáculo a ser inserido no costmap, em metros. Este parâmetro deve ser definido ligeiramente maior que a altura do seu robô.
-* /source_name/obstacle_range (padrão: 2.5): A distância máxima padrão do robô na qual um obstáculo será inserido no costmap, em metros. Isso pode ser substituído com base em cada sensor.
-* /source_name/raytrace_range (padrão: 3.0): A faixa padrão em metros para traçar raios para fora do mapa usando dados do sensor. Isso pode ser substituído com base em cada sensor.
+Estes parâmetros valem para os dois costmaps:
 
-um exemplo: `laser: {data_type: LaserScan, clearing: true, marking: true, topic: scan, inf_is_valid: true, obstacle_range: 5.5}`.
+- `footprint`: o contorno da base do robô, como uma lista de pontos `[[x0, y0], [x1, y1], [x2, y2], ...]`. Ele é usado para calcular os raios dos círculos inscrito e circunscrito, que definem quanto inflar os obstáculos para esse robô. Por segurança, use um contorno um pouco maior que o real.
+- `robot_radius`: para um robô redondo, use este parâmetro no lugar do `footprint`.
+- Os parâmetros de cada camada, explicados a seguir.
 
-A **Inflation Layer** (camada de Inflação)  é responsável por realizar a inflação em cada célula com um obstáculo:
-* inflation_radius (default: 0.55): O raio em metros até o qual o mapa infla os valores de custo dos obstáculos.
-* cost_scaling_factor (default: 10.0): Um fator de escala a ser aplicado aos valores de custo durante a inflação.
+**Camada de obstáculos.** Faz as operações de marcar e limpar. Para configurá-la, dê um nome à camada e defina o parâmetro `observation_sources`, uma lista de nomes de fontes de dados separados por espaços:
 
-A **static layer** (camada estática) é responsável por fornecer o mapa estático aos costmaps que o requerem (costmap global).
-* map_topic (string, padrão: "map"): O tópico ao qual o costmap se inscreve para receber o mapa estático.
+```yaml
+obstacles_laser:                 # nome da camada
+    observation_sources: laser   # uma fonte de dados, chamada laser
+```
 
-### Recovery Behaviors (comportamentos de recuperação)
-Pode acontecer que, ao tentar executar uma trajetória, o robô fique preso por algum motivo. Felizmente, se isso ocorrer, o ROS Navigation Stack fornece métodos que podem ajudar seu robô a se desvencilhar e continuar navegando. Esses são os comportamentos de recuperação.
+Cada fonte listada em `observation_sources` (aqui, `laser`) ganha um namespace com estes parâmetros:
 
-O ROS Navigation Stack fornece 2 comportamentos de recuperação: **Clear Costmap** (limpar o costmap) e **Rotate Recovery** (recuperação por rotação).
+- `topic` (padrão: o nome da fonte): o tópico de onde chegam os dados do sensor.
+- `data_type` (padrão `PointCloud`): o tipo de mensagem do tópico. Só são aceitos `PointCloud`, `PointCloud2` e `LaserScan`.
+- `clearing` (padrão `false`): se a fonte é usada para limpar obstáculos.
+- `marking` (padrão `true`): se a fonte é usada para marcar obstáculos.
+- `inf_is_valid` (padrão `false`): aceita valores infinitos (`Inf`) nas mensagens `LaserScan`, convertendo-os para o alcance máximo do laser.
+- `max_obstacle_height` (padrão 2.0): a altura máxima, em metros, de um obstáculo inserido no costmap. Use um valor um pouco acima da altura do robô.
+- `obstacle_range` (padrão 2.5): a distância máxima, em metros, em que um obstáculo é inserido no costmap.
+- `raytrace_range` (padrão 3.0): a distância, em metros, até onde os raios de limpeza são traçados.
 
-Para **habilitar os comportamentos de recuperação**, precisamos definir o seguinte parâmetro no arquivo de parâmetros do **move_base**:
-* recovery_behavior_enabled (padrão: true): Habilita ou desabilita os comportamentos de recuperação.
+O arquivo `my_common_costmap_params.yaml` do pacote [move_base_parametros](Pacotes/exemplos/move_base_parametros) define a fonte `laser` assim:
+
+```yaml
+laser: {data_type: LaserScan, clearing: true, marking: true, topic: scan, inf_is_valid: true, obstacle_range: 5.5}
+```
+
+**Camada de inflação.** Infla cada célula com obstáculo, criando uma margem de segurança em volta dela:
+
+- `inflation_radius` (padrão 0.55): até quantos metros do obstáculo os custos são inflados.
+- `cost_scaling_factor` (padrão 10.0): o fator de escala aplicado aos custos durante a inflação.
+
+**Camada estática.** Entrega o mapa estático aos costmaps que precisam dele, como o global:
+
+- `map_topic` (padrão `map`): o tópico de onde o costmap recebe o mapa estático.
+
+### Comportamentos de recuperação
+
+Às vezes o robô fica preso no meio de uma trajetória. Para esses casos, a Navigation Stack tem comportamentos de recuperação (*recovery behaviors*) que tentam destravá-lo: o **Rotate Recovery** e o **Clear Costmap**. Eles são ligados pelo parâmetro `recovery_behavior_enabled` (padrão `true`) do `move_base`.
 
 #### Rotate Recovery
-Basicamente, o comportamento de recuperação por rotação é um comportamento simples que tenta liberar espaço girando o robô 360 graus. Dessa forma, o robô pode ser capaz de encontrar um caminho livre de obstáculos para continuar navegando.
 
-Ele possui alguns parâmetros que podem ser personalizados para modificar ou melhorar seu comportamento.
-1. Parâmetros de Recuperação por Rotação:
-    * /sim_granularity (padrão: 0.017): A distância, em radianos, entre verificações de obstáculos ao verificar se uma rotação no lugar é segura. Padrão é 1 grau.
-    * /frequency (padrão: 20.0): A frequência, em Hertz, na qual enviar comandos de velocidade para a base móvel.
-2. Outros Parâmetros:
-    * /yaw_goal_tolerance (double, padrão: 0.05): A tolerância, em radianos, para o controlador de orientação/rotação ao alcançar seu objetivo.
-    * /acc_lim_th (double, padrão: 3.2): O limite de aceleração rotacional do robô, em radianos/segundo².
-    * /max_rotational_vel (double, padrão: 1.0): A velocidade rotacional máxima permitida para a base, em radianos/segundo.
-    * /min_in_place_rotational_vel (double, padrão: 0.4): A velocidade rotacional mínima permitida para a base durante rotações no lugar, em radianos/segundo.
+O robô gira 360 graus no lugar, tentando liberar o espaço em volta e achar um caminho livre para continuar. Os parâmetros que ajustam esse comportamento são:
+
+- `sim_granularity` (padrão 0.017): a distância, em radianos, entre as verificações de obstáculo durante o giro. O padrão equivale a 1 grau.
+- `frequency` (padrão 20.0): a frequência, em Hz, com que os comandos de velocidade são enviados à base.
+
+E estes, do planejador local, também influem no giro:
+
+- `yaw_goal_tolerance` (padrão 0.05): a tolerância de orientação ao chegar ao destino, em radianos.
+- `acc_lim_th` (padrão 3.2): o limite de aceleração de rotação, em rad/s².
+- `max_rotational_vel` (padrão 1.0): a velocidade de rotação máxima, em rad/s.
+- `min_in_place_rotational_vel` (padrão 0.4): a velocidade de rotação mínima nos giros no lugar, em rad/s.
 
 #### Clear Costmap
-A recuperação de limpeza do costmap é um comportamento simples de recuperação que limpa o espaço ao remover obstáculos fora de uma região específica do mapa do robô. Basicamente, o costmap local reverte ao mesmo estado do costmap global.
 
-Quando você limpa obstáculos de um costmap, você torna esses **obstáculos invisíveis para o robô**. Portanto, tenha cuidado ao chamar este serviço, pois isso poderia fazer com que o robô começasse a **colidir com obstáculos**.
+Limpa os obstáculos do costmap local que estão fora de uma região em volta do robô, fazendo o costmap local voltar ao estado do global. Use com cuidado: os obstáculos apagados ficam **invisíveis para o robô**, que pode acabar batendo neles.
 
-## Configurando o robô
-No sistema de mapeamento, se não informarmos ao sistema **ONDE o robô possui o laser montado**, qual é a **orientação do laser**, qual é a **posição das rodas no robô**, etc., ele não conseguirá criar um mapa bom e preciso. 
+### Configuração do robô
 
-A configuração e definição do robô são feitas nos arquivos **URDF** do robô. URDF (Unified Robot Description Format) é um formato XML que descreve o modelo de um robô. Ele define suas diferentes partes, dimensões, cinemática, dinâmica, sensores, etc...
+Para criar um mapa bom, o sistema precisa saber onde o laser está montado no robô, para onde ele aponta, onde ficam as rodas e assim por diante. Essas informações ficam nos arquivos URDF (*Unified Robot Description Format*), um formato XML que descreve as partes do robô, as dimensões, a cinemática, a dinâmica e os sensores. Os arquivos URDF de um robô costumam ficar num pacote chamado `<nome_do_robô>_description`.
 
-Veja no exemplo a baixo como o laser do robô Kobuki é definido no arquivo URDF do robô:
+Veja como o laser do robô Kobuki é descrito no URDF:
 
-```
+```xml
 <joint name="laser_sensor_joint" type="fixed">
     <origin xyz="0.0 0.0 0.435" rpy="0 0 0"/>
     <parent link="base_link"/>
@@ -1122,212 +1585,89 @@ Veja no exemplo a baixo como o laser do robô Kobuki é definido no arquivo URDF
 </link>
 ```
 
-Como você pode ver, ele define várias coisas em relação ao laser:
+Esse trecho define:
 
-  * Define a posição e orientação do laser em relação à base (“base_link”) do robô.
-  * Define valores relacionados à inércia.
-  * Ele define valores relacionados à colisão. Esses valores fornecerão a física real do laser.
-  * Ele define valores visuais. Esses valores fornecerão os elementos visuais do laser. Isso é apenas para fins de visualização.
+- A posição e a orientação do laser em relação à base do robô (`base_link`), na tag `joint`.
+- Os valores de inércia, na tag `inertial`.
+- A forma usada nos cálculos de colisão, que dá ao laser a física real, na tag `collision`.
+- A aparência do laser, só para visualização, na tag `visual`.
 
-Esses arquivos geralmente são colocados em um pacote chamado **yourrobot_description**.
+#### Mudar parâmetros com o rqt_reconfigure
 
-### Configuração dinâmica
-Até agora, vimos como alterar parâmetros modificando-os nos arquivos de parâmetros (YAML). Mas, adivinhe... essa não é a única maneira de alterar parâmetros! Você também pode modificar parâmetros dinâmicos usando a ferramenta **rqt_reconfigure**:
-1. Execute o seguinte comando para abrir a ferramenta rqt_reconfigure: `rosrun rqt_reconfigure rqt_reconfigure`.
-2. Abra o grupo **move_base**.
-3. Selecione o grupo de parâmetros para fazer as devidas alterações de parâmetros de cada grupo.
+Além de editar os arquivos YAML, dá para mudar os parâmetros dinâmicos com o sistema rodando, pelo `rqt_reconfigure`:
 
-### Transforms (transformação)
-Para podermos **utilizar as leituras do laser**, precisamos definir uma transformação entre o laser e a base do robô, e adicioná-la à **árvore de transformações**. Para poder usar os dados do laser, precisamos informar ao robô ONDE (posição e orientação) este laser está montado no robô. Isso é o que chamamos de uma **transform between frames** (transformação entre quadros).
+1. Abra a ferramenta:
 
-Uma transformação especifica como dados expressos em um quadro podem ser transformados em outro quadro diferente. Por exemplo, se você detectar um obstáculo com o laser a 3 cm à frente, isso significa que está a 3 cm do laser, mas não do centro do robô (geralmente chamado de **base_link**). Para saber a distância a partir do centro do robô, é necessário transformar os 3 cm do quadro **laser_frame** para o quadro **base_link**.
+   ```bash
+   rosrun rqt_reconfigure rqt_reconfigure
+   ```
 
-Quando o laser detectar um objeto, como o robô saberá onde esse objeto está? Está na frente do robô? Está atrás? Está à direita? Não há como o robô saber se não dissermos a ele a POSIÇÃO e a ORIENTAÇÃO do laser em relação ao centro do robô. Para fazer isso, precisamos seguir o seguinte:
+2. Abra o grupo `move_base`.
+3. Escolha o grupo de parâmetros e altere os valores.
 
-Primeiro, vamos definir dois quadros (quadros de coordenadas), um no centro do laser e outro no centro do robô. Para navegação, é importante que o centro do robô esteja posicionado no **centro de rotação do robô**. Vamos nomear o quadro do laser como **base_laser** e o quadro do robô como **base_link**, como mostrado na figura a seguir.
+### Transformações entre frames
 
-![base do robô](https://github.com/marcospontoexe/ROS/blob/main/imagens/base%20link.png)
+Para usar as leituras do laser, o robô precisa saber onde (posição e orientação) o laser está montado. Essa informação é uma transformação entre frames: ela diz como converter um dado expresso num frame para outro frame.
 
-Agora, precisamos definir uma relação (em termos de posição e orientação) entre os quadros base_laser e base_link. Por exemplo, sabemos que o quadro base_laser está a uma distância de 20 cm no eixo y e 10 cm no eixo x em relação ao quadro base_link. Em seguida, precisamos fornecer esta relação ao robô. Esta relação entre a posição do laser e a base do robô é conhecida no ROS como a **TRANSFORMAÇÃO** entre o laser e o robô.
+Por exemplo, se o laser detecta um obstáculo 3 cm à frente, o obstáculo está a 3 cm do laser, e não do centro do robô (o frame que costuma se chamar `base_link`). Para saber a distância até o centro do robô, é preciso transformar esses 3 cm do frame do laser para o frame `base_link`. Sem essa transformação, o robô não tem como saber se o obstáculo está à frente, atrás ou ao lado dele.
 
-Para que o nó "slam_gmapping" funcione corretamente, você precisará fornecer 2 transformações:
-* o quadro ligado ao laser -> base_link: Normalmente um valor fixo, transmitido periodicamente por um **robot_state_publisher**, ou por um **tf static_transform_publisher**.
-* base_link -> odom: Normalmente fornecido pelo sistema de Odometria.
+Para montar essa transformação, defina dois frames: um no centro do laser, chamado `base_laser`, e outro no centro do robô, chamado `base_link`. Na navegação, o centro do robô deve ficar no centro de rotação dele.
 
-Como o robô precisa acessar essas informações a qualquer momento, iremos publicar esses dados em uma **árvore de transformações**. A árvore de transformações funciona como um banco de dados onde podemos encontrar informações sobre todas as transformações entre os diferentes quadros (elementos) do robô.
+![Frames base_laser e base_link](imagens/base%20link.png)
 
-Você pode visualizar a **árvore de transformações** do seu sistema em execução a qualquer momento usando o seguinte comando: `rosrun tf2_tools view_frames.py`. Este comando irá gerar um arquivo PDF contendo um gráfico com a árvore de transformações do seu sistema.
+Depois, defina a relação entre os dois frames. Na figura, o laser fica acima e um pouco à frente do centro do robô. Se ele estiver, por exemplo, 10 cm à frente (eixo x) e 20 cm acima (eixo z) do centro, é essa relação que você informa ao ROS. Ela é a transformação entre o laser e o robô.
 
-#### Configurando a transformação entre o laser e a base do robô
-Existem 2 maneiras de publicar uma transformação:
-1. Usando static_transform_publisher.
-2. Usando transform broadcaster.
+Para o `slam_gmapping` funcionar, o robô precisa fornecer duas transformações:
 
-**static_transform_publisher** é a maneira mais rápida. O static_transform_publisher é um nó pronto para uso que nos permite publicar diretamente uma transformação apenas usando a linha de comando. A estrutura do comando é a seguinte: `rosrun tf static_transform_publisher x y z yaw pitch roll frame_id child_frame_id period_in_ms`.
+- entre o frame do laser e o `base_link`, normalmente fixa e publicada por um `robot_state_publisher` ou por um `static_transform_publisher` do pacote `tf`;
+- entre o `base_link` e o `odom`, normalmente publicada pelo sistema de odometria.
 
-* x, y, z: são os offsets em metros.
-* yaw, pitch, roll: são as rotações que podem ser usadas para posicionar uma transformação em qualquer orientação (valor em radianos).
-* period_in_ms: especifica com que frequência enviar a transformação.
+Como o robô consulta essas informações o tempo todo, elas são publicadas numa árvore de transformações, que funciona como um banco de dados com as transformações entre todos os frames do robô. Para ver a árvore do sistema em execução, rode o comando abaixo; ele gera um PDF com o desenho da árvore:
 
-Por exemplo: `rosrun tf static_transform_publisher 0 0 0 0 0 0 map odom 100`.
-
-Você também pode criar um arquivo launch que executa o comando acima, especificando os diferentes valores da seguinte maneira:
-  ```
-  <launch>
-      <node pkg="tf" type="static_transform_publisher" name="name_of_node" 
-            args="x y z yaw pitch roll frame_id child_frame_id period_in_ms">
-      </node>
-  </launch>
-  ```
-
-[Nesse pacote](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/transform_tree_kinect) chamado "transform_tree_kinect" a launch "tranform_kinect.launch" inicia o nó "static_transform_publisher". O nó publica a transformação entre a câmera Kinect montada no robô e o "base link" do robô.
-
-A publicação das transformações também é tratada pelos arquivos **URDF**. Pelo menos, este é o uso comum. No entanto, existem alguns casos em que você precisa publicar uma transformação separadamente dos arquivos URDF. Por exemplo:
-* Se você adiciona temporariamente um sensor ao robô.
-* Para um sensor que não faz parte do robo, mas envia informações ao mesmo.
-
-## Requisitos de hardware
-A Navigation Stack do ROS é genérica. Isso significa que pode ser utilizada com quase qualquer tipo de robô móvel, mas existem algumas considerações de hardware que ajudarão o sistema como um todo a ter um desempenho melhor, então elas devem ser consideradas. Estes são os requisitos:
-* O pacote de Navegação funcionará melhor em robôs de acionamento diferencial e robôs holonômicos. Além disso, o robô móvel deve ser controlado enviando comandos de velocidade na forma: **x, y (velocidade linear)** e **z (velocidade angular)**.
-* O robô deve montar um laser planar em algum lugar ao redor do robô. Ele é usado para construir o mapa do ambiente e realizar a localização.
-* Seu desempenho será melhor para bases móveis de formato quadrado e circular.
-
-# Debugando
-Usar o **Print** é a maneira mias fácil de debugar, mas também podemos usar **Logs**. Os logs permitem que você os imprima na tela, mas também os armazene no framework ROS, para que você possa classificá-los, ordená-los, filtrá-los, ou realizar outras ações.
-
-Nos sistemas de logging, sempre há níveis de logging, como mostrado na figura a baixo. 
-
-![níveis de log](https://github.com/marcospontoexe/ROS/blob/main/imagens/log.png)
-
-No caso dos logs do ROS, existem cinco níveis. Cada nível inclui os níveis mais profundos. Então, por exemplo, se você usar o nível Error, todas as mensagens dos níveis Error e Fatal serão exibidas. Se o seu nível for Warning, então todas as mensagens dos níveis Warning, Error e Fatal serão exibidas.
-
-Um bom lugar para ler todos os logs emitidos por todos os sistemas ROS é no tópico **/rosout**: `rostopic echo /rosout`.
-
-[Veja no pacote "my_log_print_example"](https://github.com/marcospontoexe/ROS/tree/main/Pacotes/exemplos/my_log_print_example) como configurar o nível de **Log** usando a configuração `log_level=rospy.DEBUG`. Há cinco possíveis parÂmetros parra essa configuração; *DEBUG*, *INFO*, *WARN*, *ERROR* e *FATAL*.
-
-## rqt_console
-Para abri o rqt console digite no terminal: `rqt_console`.
-Imagine dez nós publicando dados de imagem, dados de laser, usando ações, serviços e publicando dados de depuração do seu nó de DeepLearning. É realmente difícil obter os dados de logging que você deseja.
-
-A janela do rqt_console é dividida em três subpainéis:
-![janela rqt console](https://github.com/marcospontoexe/ROS/blob/main/imagens/rqt%20console.jpg)
-
-1. O primeiro painel exibe os logs. Ele contém dados sobre a mensagem, severidade/nível, o nó que gerou a mensagem e outros dados. É aqui onde você extrai todos os seus dados de logs.
-2. O segundo painel permite filtrar as mensagens emitidas no primeiro painel, excluindo-as com base em critérios como: nó, nível de severidade ou se contém uma determinada palavra. Para adicionar um filtro, basta clicar no sinal de adição e selecionar o desejado.
-3. O terceiro painel permite destacar certas mensagens enquanto exibe as outras.
-
-Também é importante saber que clicando na pequena engrenagem branca no canto superior direito, você pode alterar o número de mensagens mostradas. Tente manter esse número o mais baixo possível para evitar impacto de desempenho no seu sistema.
-
-## Plot topic data e Rqt Plot
-Se você precisa saber se a inclinação está correta, se a velocidade está adequada, se as leituras de torque em uma junta do braço estão acima do normal, ou se o laser está apresentando leituras anômalas. Para todos esses tipos de dados, é necessário uma ferramenta gráfica que organize de forma compreensível todos os dados que você está recebendo de forma rápida e em tempo real. É aqui que o rqt_plot se torna útil.
-
-Digite no terminal `rqt_plot` para abrir a interface gráfica do rqt plot.
-
-![tela do rqt_plot](https://github.com/marcospontoexe/ROS/blob/main/imagens/rqt_plot.jpg)
-
-No campo de entrada de tópico localizado no canto superior esquerdo da janela, você deve digitar a estrutura do tópico que leva aos dados que deseja plotar. Lembre-se de que, para ser plotado, o tópico deve publicar um número. Após escrever o nome do tópico, pressione o SINAL DE MAIS para começar a plotar o tópico.
-
-Para plotar as juntas do robô, precisamos plotar o tópico `/joint_states`, que possui a seguinte estrutura (que você pode obter ao extrair o tipo de mensagem do tópico com o comando `rostopic info`, seguido pelo comando `rosmsg show`):
-```
-std_msgs/Header header
-string[] name
-float64[] position
-float64[] velocity
-float64[] effort                                                                                                        
+```bash
+rosrun tf2_tools view_frames.py
 ```
 
-Então, para plotar a velocidade da primeira junta do robô, precisaríamos digitar `/joint_states/velocity[0]`.
+#### Publicar a transformação entre o laser e a base
 
-Você pode adicionar quantos gráficos desejar pressionando o botão de "mais".
+Há duas formas de publicar uma transformação: com o `static_transform_publisher` ou com um *transform broadcaster* no seu código. O `static_transform_publisher` é a mais rápida: é um nó pronto que publica uma transformação a partir da linha de comando.
 
-## Conexão entre os nós com o rqt graph 
-Seu nó está conectado ao lugar correto? Por que você não está recebendo dados de um tópico? Essas perguntas são bastante comuns, como você já pode ter experimentado com sistemas ROS. O rqt_graph pode ajudá-lo a entender isso de uma maneira mais fácil. Ele exibe um gráfico visual dos nós em execução no ROS e suas conexões de tópicos. É importante destacar que ele parece ter problemas com conexões que não são tópicos.
-
-Digite no terminal `rqt_graph` para abrir a interface gráfica do rqt graph.
-
-![tela do rqt graph](https://github.com/marcospontoexe/ROS/blob/main/imagens/rqt_graph.jpg)
-
-Na tela do rqt graph você verá todos os nós que estão atualmente em execução, conectados pelos tópicos que utilizam para se comunicar entre si. Existem dois elementos principais que você precisa saber como usar:
-1. O botão de atualização: que você deve pressionar sempre que alterar os nós que estão em execução.
-2. As opções de filtro: são as três caixas ao lado do botão de atualização. O primeiro elemento permite que você selecione entre apenas nós ou tópicos. A segunda caixa permite que você filtre por nomes de nós.
-
-## Rosbag
-O rosbag registra (grava) todos os dados transmitidos pelo sistema de tópicos ROS e permite que você os reproduza a qualquer momento por meio de um arquivo simples.
-
-* Para gravar dados dos tópicos desejados, navegue até o diretório onde salvará o arquivo e digite:
-  * Para gravar nós específicos: `rosbag record -O name_bag_file.bag name_topic_to_record1 name_topic_to_record2 ... name_topic_to_recordN`
-  * Para gravar todos os nós: `rosbag record -a`. Depois, você pode reproduzi-los em um sistema com apenas o roscore e obterá todos os tópicos como se tivesse o robô.
-
-
-* Para extrair informações gerais sobre os dados gravados:
-`rosbag info nome_arquivo_bag.bag`
-
-* Para reproduzir os dados gravados, navegue até o diretório onde o arquivo ".bag" está salvo, e digite:
-  * Para executar uma vez: `rosbag play nome_arquivo_bag.bag`
-  * Para executar em loop: `rosbag play -l nome_arquivo_bag.bag`
-
-Reproduzir os dados fará com que o rosbag publique os mesmos tópicos com os mesmos dados, no mesmo tempo em que os dados foram gravados.
-
-Para usar arquivos rosbag, você deve garantir que o gerador de dados original (robô real ou simulação) NÃO esteja publicando. Caso contrário, você obterá dados muito estranhos (a colisão entre os dados originais e os gravados). Você também deve ter em mente que, se estiver lendo de um rosbag, o tempo é finito e cíclico, e, portanto, você deve limpar a área do gráfico para visualizar todo o período de tempo.
-
-## RViz
-RVIZ é uma ferramenta que permite visualizar Imagens, PointClouds, Lasers, Transformações Cinemáticas, Modelos de Robôs... A lista é interminável. Você pode até definir seus próprios marcadores. RVIZ é uma **representação do que está sendo publicado nos tópicos**, seja pela simulação ou pelo robô real.
-
-**Painel Central**: Aqui é onde toda a mágica acontece. É aqui que os dados serão exibidos. É um espaço 3D que você pode rotacionar (MANTENDO O BOTÃO ESQUERDO DO MOUSE PRESSIONADO), transladar (MANTENDO O BOTÃO CENTRAL DO MOUSE PRESSIONADO) e dar zoom in/out (MANTENDO O BOTÃO DIREITO DO MOUSE PRESSIONADO).
-
-**Painel de Exibição à Esquerda**: Aqui você gerencia/configura todos os elementos que deseja visualizar no painel central. Você só precisa usar dois elementos:
-* Em Opções Globais, você deve selecionar o Quadro Fixo (Fixed Frame) que se adequa à visualização dos dados. É o quadro de referência a partir do qual todos os dados serão referenciados.
-* O botão Adicionar (Add). Clicando aqui, você obtém todos os tipos de elementos que podem ser representados no RVIZ.
-
-# Instalando o ROS Noetic
-1. Primeiramente, você precisará **configurar seu computador para poder baixar pacotes** do **packages.ros.org**. Para isso, execute o comando no seu terminal local: `sudo sh -c 'echo "deb http://packages.ros.org/ros/ubuntu $(lsb_release -sc) main" > /etc/apt/sources.list.d/ros-latest.list'`.
-
-2. Em seguida, você irá **baixar a chave do servidor de chaves** usando o seguinte comando: `wget http://packages.ros.org/ros.key -O - | sudo apt-key add -`
-
-3. Agora estamos prontos para instalar o ROS de fato. Primeiro, vamos garantir que nosso índice de **pacotes Debian esteja atualizado**. Para isso, execute o seguinte comando: `sudo apt-get update`
-
-4. Agora você está pronto para começar a **instalar pacotes do ROS no seu sistema**. Para ter todos os pacotes básicos para começar a trabalhar com o ROS, recomendamos que você instale a instalação Desktop Full. Para isso, você pode executar o seguinte comando: `sudo apt-get install ros-noetic-desktop-full`
-
-5. Eventualmente, você precisará **instalar alguns pacotes adicionais**. Para instalar um pacote específico do ROS, você só precisa usar a seguinte estrutura de comando: `sudo apt-get install ros-noetic-<PACKAGE_NAME>`. **Por exemplo** `sudo apt-get install ros-noetic-slam-gmapping`
-
-## Rosdep
-Antes de começar a usar o ROS, no entanto, você precisará inicializar o rosdep. O rosdep permitirá que você instale facilmente dependências do sistema e também é necessário para executar alguns componentes principais do ROS. Para inicializar o rosdep, execute o seguinte comando: 
-1. `sudo rosdep init`
-2. `rosdep update`
-
-## Configuração do ambiente
-Finalmente, também é recomendável adicionar automaticamente as Variáveis de Ambiente do ROS à sua sessão bash toda vez que uma nova shell for iniciada. Para isso, você pode executar o seguinte comando: `source /opt/ros/noetic/setup.bash`
-
-Você precisará executar este comando em cada nova shell que abrir para ter acesso aos comandos do ROS, a menos que adicione esta linha ao seu arquivo .bashrc. Portanto, a menos que deseje executar esse comando toda vez que abrir uma nova shell, você deve adicioná-lo ao seu **.bashrc**. Para isso, você pode executar o seguinte comando: `echo "source /opt/ros/noetic/setup.bash" >> ~/.bashrc`
-
-Com o comando acima, você adicionará a linha `source /opt/ros/noetic/setup.bash` ao seu arquivo **.bashrc**. Dessa forma, cada vez que você abrir uma nova shell no seu computador, todas as variáveis de ambiente do ROS serão configuradas automaticamente.
-
-Além disso, esse processo permite que você instale várias distribuições do ROS (por exemplo, Indigo e Noetic) no mesmo computador e alterne entre elas. Então, por exemplo, se você também tivesse o ROS Indigo instalado no seu computador local, poderia alternar entre as duas distribuições usando os comandos abaixo: 
-1. Para usar o Indigo: `source /opt/ros/indigo/setup.bash`
-2. Para usar o Noetic: `source /opt/ros/noetic/setup.bash`
-
-## Dependências para a construção de pacotes
-Existem várias ferramentas que você também precisará para **gerenciar seus espaços de trabalho do ROS**. Para instalar todas essas ferramentas, você pode executar o seguinte comando: `sudo apt-get install python-rosinstall python-rosinstall-generator python-wstool build-essential`
-
-## Teste sua configuração
-**Roscore** é o processo principal que gerencia todos os sistemas do ROS. Portanto, se quisermos fazer qualquer coisa com o ROS, sempre precisamos primeiro iniciar o roscore um terminal, Execute o comando `roscore`.
-
-Você pode executar o comando `roscd` para garantir que seu sistema ROS esteja configurado corretamente. Se tudo correr bem, você deverá ir para o seguinte caminho: `/opt/ros/kinetic$`.
-
-## Como gerenciar espaços de trabalho do ROS no meu computador local
-Primeiro, vamos criar a pasta onde criaremos nosso espaço de trabalho do ROS: 
-1. Criando a pasta: `mkdir -p ~/mynew_ws/src`
-2. ENtrando na pasta: `cd ~/mynew_ws/`
-3. Compilando a pasta: `catkin_make`
-
-Neste exemplo o espaço de trabalho criado se chama "mynew_ws", mas poderia ser chamado, popularmente, de catkin_ws (catkin workspace). Ao compilar o seu espaço de trabalho, ele criará o arquivo **CMakeLists.txt** na sua pasta src. Além disso, se você verificar no diretório atual, agora deverá ter uma pasta **build** e uma pasta **devel**. Dentro da pasta devel, você pode ver que agora existem vários arquivos setup.*sh. 
-
-4. **Sourcing** qualquer um desses arquivos irá sobrescrever este espaço de trabalho sobre o seu ambiente: `source devel/setup.bash`
-
-Para garantir que seu espaço de trabalho esteja corretamente sobreposto pelo script de configuração, você pode **verificar a variável de ambiente ROS_PACKAGE_PATH** com o seguinte comando: `echo $ROS_PACKAGE_PATH`. Se tudo ocorrer bem deverá ser retornado:
-```
-user:~/mynew_ws$ echo $ROS_PACKAGE_PATH
-/home/user/mynew_ws/src:/home/user/catkin_ws/src:/home/simulations/public_sim_ws/src:/opt/ros/noetic/share
+```bash
+rosrun tf static_transform_publisher x y z yaw pitch roll frame_id child_frame_id period_in_ms
 ```
 
+- `x y z`: o deslocamento, em metros.
+- `yaw pitch roll`: as rotações, em radianos.
+- `frame_id` e `child_frame_id`: o frame pai e o frame filho.
+- `period_in_ms`: o intervalo entre publicações, em milissegundos. Com 100, a transformação é publicada a cada 100 ms, ou 10 vezes por segundo (1000 ms ÷ 100 ms).
 
+Por exemplo, para publicar a cada 100 ms uma transformação entre `map` e `odom` sem deslocamento nem rotação:
+
+```bash
+rosrun tf static_transform_publisher 0 0 0 0 0 0 map odom 100
+```
+
+O mesmo nó pode ser iniciado por uma launch file:
+
+```xml
+<launch>
+    <node pkg="tf" type="static_transform_publisher" name="name_of_node"
+          args="x y z yaw pitch roll frame_id child_frame_id period_in_ms">
+    </node>
+</launch>
+```
+
+No pacote [transform_tree_kinect](Pacotes/exemplos/transform_tree_kinect), a launch file `transform_kinect.launch` inicia um `static_transform_publisher` com os argumentos `1 0 0 0 0 0 base_link kinect_link 30`: a câmera Kinect fica 1 metro à frente do `base_link`, sem rotação, e a transformação é publicada a cada 30 ms.
+
+Normalmente as transformações do robô vêm dos arquivos URDF. Publicá-las à parte faz sentido em casos como estes:
+
+- um sensor acrescentado ao robô por pouco tempo;
+- um sensor que não faz parte do robô, mas envia dados para ele.
+
+### Requisitos de hardware
+
+A Navigation Stack é genérica e funciona com quase qualquer robô móvel, mas alguns cuidados com o hardware melhoram o resultado:
+
+- Ela funciona melhor em robôs de tração diferencial e em robôs holonômicos (que andam em qualquer direção). O robô deve ser controlado por comandos de velocidade com velocidade linear em x e y e velocidade angular em z.
+- O robô precisa de um laser planar montado em algum ponto dele. O laser é usado para construir o mapa e para a localização.
+- O desempenho é melhor em bases quadradas ou redondas.
